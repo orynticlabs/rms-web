@@ -224,7 +224,7 @@ export function Topbar({
               <DropdownMenuTrigger asChild>
                 <button className="ml-1 rounded-full">
                   <Avatar className="h-8 w-8 border border-border">
-                    {user?.id && <AvatarImage src={oryCMSAvatarUrl(user.id)} alt="" />}
+                    {user?.id && <AvatarImage src={user.avatarUrl ?? oryCMSAvatarUrl(user.id)} alt="" />}
                     <AvatarFallback className="bg-gradient-to-br from-chart-3 to-chart-4 text-[11px] font-semibold text-white">
                       {initials}
                     </AvatarFallback>

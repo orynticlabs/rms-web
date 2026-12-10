@@ -10,6 +10,11 @@ export interface OryCMSSessionUser {
   id: string;
   name: string | null;
   email: string;
+  phone: string | null;
+  jobTitle: string | null;
+  bio: string | null;
+  avatarUrl: string | null;
+  country: string;
 }
 
 export interface OryCMSSessionState {
