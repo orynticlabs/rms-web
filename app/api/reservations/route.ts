@@ -1,0 +1,20 @@
+import { requireUser, fail, ok, PHONE_RE } from "@/lib/api";
+import { createReservation, listReservations } from "@/lib/reservations";
+import { parseReservationBody } from "@/lib/reservation-input";
+
+export async function GET() {
+  const gate = await requireUser();
+  if (gate.error) return gate.error;
+  return ok({ reservations: await listReservations(gate.user.id) });
+}
+
+/** Staff adding a phone/walk-in booking — saved as already confirmed. */
+export async function POST(request: Request) {
+  const gate = await requireUser();
+  if (gate.error) return gate.error;
+  const parsed = parseReservationBody(await request.json().catch(() => null), { allowPast: true });
+  if ("error" in parsed) return fail(400, parsed.code, parsed.error);
+  if (!PHONE_RE.test(parsed.input.customerPhone)) return fail(400, "INVALID_PHONE", "Enter a valid phone number.");
+  const reservation = await createReservation(gate.user.id, parsed.input, "staff");
+  return ok({ reservation });
+}

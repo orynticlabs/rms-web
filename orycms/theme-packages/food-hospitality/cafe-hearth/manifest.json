@@ -1,0 +1,43 @@
+{
+  "id": "cafe-hearth",
+  "name": "Hearth",
+  "description": "Warm, editorial website for cafés and restaurants: menu with categories and veg marks, WhatsApp table requests, story, gallery and opening hours.",
+  "version": "1.3.0",
+  "category": "Food & Hospitality",
+  "status": "draft",
+  "compatibleProductIds": [
+    "restaurant-cafe-management-os"
+  ],
+  "eligiblePlanIds": [
+    "restaurant-cafe-management-os:basic",
+    "restaurant-cafe-management-os:pro",
+    "restaurant-cafe-management-os:growth",
+    "restaurant-cafe-management-os:custom"
+  ],
+  "supportedPages": [
+    "home",
+    "menu",
+    "booking",
+    "gallery",
+    "contact"
+  ],
+  "supportedSections": [
+    "navbar",
+    "hero",
+    "story",
+    "menu-grid",
+    "testimonials",
+    "gallery-grid",
+    "reservation-form",
+    "opening-hours",
+    "cta-banner",
+    "contact-footer"
+  ],
+  "previews": {},
+  "renderer": {
+    "name": "orycms-react-theme",
+    "version": "1"
+  },
+  "componentRegistry": "cafe-hearth",
+  "author": "OrynticLabs"
+}

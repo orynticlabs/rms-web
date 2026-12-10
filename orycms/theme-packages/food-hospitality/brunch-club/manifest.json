@@ -1,0 +1,16 @@
+{
+  "id": "brunch-club",
+  "name": "Brunch Club",
+  "description": "Sunny, playful brunch & coffee theme with handwritten headings. Built on Hearth's approved sections: menu with categories and veg marks, story, gallery, opening hours and WhatsApp table requests.",
+  "version": "1.0.0",
+  "category": "Food & Hospitality",
+  "status": "published",
+  "compatibleProductIds": ["restaurant-cafe-management-os"],
+  "eligiblePlanIds": ["restaurant-cafe-management-os:basic", "restaurant-cafe-management-os:pro", "restaurant-cafe-management-os:growth", "restaurant-cafe-management-os:custom"],
+  "supportedPages": ["home", "menu", "booking", "gallery", "contact"],
+  "supportedSections": ["navbar", "hero", "story", "menu-grid", "testimonials", "gallery-grid", "reservation-form", "opening-hours", "cta-banner", "contact-footer"],
+  "previews": {},
+  "renderer": { "name": "orycms-react-theme", "version": "1" },
+  "componentRegistry": "cafe-hearth",
+  "author": "OrynticLabs"
+}

@@ -1,0 +1,44 @@
+{
+  "id": "forno-napoli",
+  "name": "Forno Napoli",
+  "description": "Classic wood-fired pizzeria theme with Italian colours, split hero, photo menu cards with category tabs and a story banner.",
+  "version": "1.0.0",
+  "category": "Food & Hospitality",
+  "status": "published",
+  "compatibleProductIds": [
+    "restaurant-cafe-management-os"
+  ],
+  "eligiblePlanIds": [
+    "restaurant-cafe-management-os:basic",
+    "restaurant-cafe-management-os:pro",
+    "restaurant-cafe-management-os:growth",
+    "restaurant-cafe-management-os:custom"
+  ],
+  "supportedPages": [
+    "home",
+    "menu",
+    "booking",
+    "gallery",
+    "contact"
+  ],
+  "supportedSections": [
+    "navbar",
+    "hero",
+    "highlights",
+    "story",
+    "menu-grid",
+    "testimonials",
+    "gallery-grid",
+    "reservation-form",
+    "opening-hours",
+    "cta-banner",
+    "contact-footer"
+  ],
+  "previews": {},
+  "renderer": {
+    "name": "orycms-react-theme",
+    "version": "1"
+  },
+  "componentRegistry": "cafe-studio",
+  "author": "OrynticLabs"
+}

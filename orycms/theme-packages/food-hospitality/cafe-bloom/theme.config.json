@@ -1,0 +1,1454 @@
+{
+  "themeId": "cafe-bloom",
+  "settings": {
+    "colors": {
+      "primary": "#A9545D",
+      "primaryDark": "#86414A",
+      "secondary": "#E8B4A0",
+      "background": "#FFF9F5",
+      "surface": "#F8EDE6",
+      "foreground": "#2E2420",
+      "muted": "#76655D",
+      "dark": "#2A1F1C"
+    },
+    "typography": {
+      "headingFont": "Playfair Display",
+      "bodyFont": "Jost",
+      "accentFont": "Great Vibes"
+    },
+    "brand": {
+      "name": "Rose & Rye",
+      "logoText": "R&R",
+      "tagline": "Café · Bakery · Brunch",
+      "logoImage": ""
+    },
+    "buttons": {
+      "radius": "Pill"
+    },
+    "contact": {
+      "phone": "+91 98220 45678",
+      "whatsapp": "+91 98220 45678",
+      "email": "hello@roseandrye.in",
+      "address": "7, Lane 5, Koregaon Park, Pune 411001"
+    },
+    "hours": [
+      {
+        "days": "Tue – Sun",
+        "time": "8:00 AM – 10:00 PM"
+      },
+      {
+        "days": "Monday",
+        "time": "Closed"
+      }
+    ],
+    "currency": "₹",
+    "menu": [
+      {
+        "name": "Signature Cappuccino",
+        "category": "Coffee & Drinks",
+        "description": "Double shot of our house blend from Chikmagalur estates, silky micro-foam.",
+        "price": 180,
+        "image": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=900&auto=format&fit=crop&q=75",
+        "diet": "Veg",
+        "badge": "House favourite",
+        "featured": true
+      },
+      {
+        "name": "Pour-over of the Day",
+        "category": "Coffee & Drinks",
+        "description": "Single-origin beans brewed by hand. Ask us what's on the bar today.",
+        "price": 220,
+        "image": "https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=900&auto=format&fit=crop&q=75",
+        "diet": "Vegan",
+        "badge": "",
+        "featured": false
+      },
+      {
+        "name": "Blueberry French Toast",
+        "category": "Breakfast",
+        "description": "Brioche, vanilla custard, blueberries, banana and maple butter.",
+        "price": 320,
+        "image": "https://images.unsplash.com/photo-1484723091739-30a097e8f929?w=900&auto=format&fit=crop&q=75",
+        "diet": "Veg",
+        "badge": "",
+        "featured": true
+      },
+      {
+        "name": "Buttermilk Pancake Stack",
+        "category": "Breakfast",
+        "description": "Three fluffy pancakes, honey drizzle, seasonal fruit.",
+        "price": 290,
+        "image": "https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=900&auto=format&fit=crop&q=75",
+        "diet": "Veg",
+        "badge": "",
+        "featured": false
+      },
+      {
+        "name": "Rainbow Buddha Bowl",
+        "category": "Mains",
+        "description": "Chickpeas, avocado, roasted sweet potato, greens and tahini dressing.",
+        "price": 360,
+        "image": "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=900&auto=format&fit=crop&q=75",
+        "diet": "Vegan",
+        "badge": "Chef's pick",
+        "featured": true
+      },
+      {
+        "name": "Paneer Butter Masala",
+        "category": "Mains",
+        "description": "Slow-simmered tomato and cashew gravy, served with jeera rice.",
+        "price": 380,
+        "image": "https://images.unsplash.com/photo-1585937421612-70a008356fbe?w=900&auto=format&fit=crop&q=75",
+        "diet": "Veg",
+        "badge": "",
+        "featured": true
+      },
+      {
+        "name": "Grilled Salmon Bowl",
+        "category": "Mains",
+        "description": "Herb-crusted salmon, quinoa, cucumber, egg and citrus greens.",
+        "price": 540,
+        "image": "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=900&auto=format&fit=crop&q=75",
+        "diet": "Non-veg",
+        "badge": "",
+        "featured": false
+      },
+      {
+        "name": "Wood-fired Margherita",
+        "category": "Mains",
+        "description": "San Marzano tomatoes, fresh mozzarella, basil, 72-hour dough.",
+        "price": 450,
+        "image": "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=900&auto=format&fit=crop&q=75",
+        "diet": "Veg",
+        "badge": "",
+        "featured": true
+      },
+      {
+        "name": "Smash Burger",
+        "category": "Mains",
+        "description": "Two smashed patties, cheddar, house pickles, brioche bun, fries.",
+        "price": 420,
+        "image": "https://images.unsplash.com/photo-1572802419224-296b0aeee0d9?w=900&auto=format&fit=crop&q=75",
+        "diet": "Non-veg",
+        "badge": "",
+        "featured": false
+      },
+      {
+        "name": "Glazed Doughnuts",
+        "category": "Desserts",
+        "description": "Baked every morning. Chocolate, sprinkles or salted caramel.",
+        "price": 160,
+        "image": "https://images.unsplash.com/photo-1551024601-bec78aea704b?w=900&auto=format&fit=crop&q=75",
+        "diet": "Veg",
+        "badge": "",
+        "featured": true
+      },
+      {
+        "name": "Gelato Cone",
+        "category": "Desserts",
+        "description": "Two scoops of small-batch gelato. Flavours change weekly.",
+        "price": 140,
+        "image": "https://images.unsplash.com/photo-1497034825429-c343d7c6a68f?w=900&auto=format&fit=crop&q=75",
+        "diet": "Veg",
+        "badge": "",
+        "featured": false
+      }
+    ],
+    "social": {
+      "instagram": "",
+      "facebook": "",
+      "youtube": "",
+      "x": "",
+      "linkedin": ""
+    },
+    "gradient": {
+      "enabled": false,
+      "from": "#A9545D",
+      "to": "#E8B4A0",
+      "angle": 135
+    }
+  },
+  "fields": [
+    {
+      "path": "brand.name",
+      "label": "Café name",
+      "type": "text",
+      "group": "Brand",
+      "required": true,
+      "maxLength": 40
+    },
+    {
+      "path": "brand.logoText",
+      "label": "Logo initials",
+      "type": "text",
+      "group": "Brand",
+      "required": true,
+      "maxLength": 4,
+      "description": "Shown when no logo image is set."
+    },
+    {
+      "path": "brand.logoImage",
+      "label": "Logo image",
+      "type": "image",
+      "group": "Brand"
+    },
+    {
+      "path": "brand.tagline",
+      "label": "Tagline",
+      "type": "text",
+      "group": "Brand",
+      "maxLength": 60
+    },
+    {
+      "path": "colors.primary",
+      "label": "Primary (buttons, accents)",
+      "type": "color",
+      "group": "Colours",
+      "required": true
+    },
+    {
+      "path": "colors.primaryDark",
+      "label": "Primary hover",
+      "type": "color",
+      "group": "Colours",
+      "required": true
+    },
+    {
+      "path": "colors.secondary",
+      "label": "Highlight",
+      "type": "color",
+      "group": "Colours",
+      "required": true
+    },
+    {
+      "path": "colors.background",
+      "label": "Page background",
+      "type": "color",
+      "group": "Colours",
+      "required": true
+    },
+    {
+      "path": "colors.surface",
+      "label": "Panels",
+      "type": "color",
+      "group": "Colours",
+      "required": true
+    },
+    {
+      "path": "colors.foreground",
+      "label": "Text",
+      "type": "color",
+      "group": "Colours",
+      "required": true
+    },
+    {
+      "path": "colors.muted",
+      "label": "Secondary text",
+      "type": "color",
+      "group": "Colours",
+      "required": true
+    },
+    {
+      "path": "colors.dark",
+      "label": "Dark sections",
+      "type": "color",
+      "group": "Colours",
+      "required": true
+    },
+    {
+      "path": "gradient.enabled",
+      "label": "Use a gradient for buttons and highlights",
+      "type": "boolean",
+      "group": "Colours"
+    },
+    {
+      "path": "gradient.from",
+      "label": "Gradient start",
+      "type": "color",
+      "group": "Colours",
+      "required": true
+    },
+    {
+      "path": "gradient.to",
+      "label": "Gradient end",
+      "type": "color",
+      "group": "Colours",
+      "required": true
+    },
+    {
+      "path": "gradient.angle",
+      "label": "Gradient angle (°)",
+      "type": "number",
+      "group": "Colours",
+      "required": true,
+      "min": 0,
+      "max": 360
+    },
+    {
+      "path": "typography.headingFont",
+      "label": "Heading font",
+      "type": "font",
+      "group": "Typography",
+      "required": true,
+      "options": [
+        "Playfair Display",
+        "Cormorant Garamond",
+        "Fraunces",
+        "Lora",
+        "DM Sans",
+        "Jost",
+        "Inter",
+        "Poppins"
+      ]
+    },
+    {
+      "path": "typography.bodyFont",
+      "label": "Body font",
+      "type": "font",
+      "group": "Typography",
+      "required": true,
+      "options": [
+        "Playfair Display",
+        "Cormorant Garamond",
+        "Fraunces",
+        "Lora",
+        "DM Sans",
+        "Jost",
+        "Inter",
+        "Poppins"
+      ]
+    },
+    {
+      "path": "typography.accentFont",
+      "label": "Script font",
+      "type": "font",
+      "group": "Typography",
+      "required": true,
+      "options": [
+        "Great Vibes",
+        "Parisienne",
+        "Allura",
+        "Sacramento",
+        "Alex Brush",
+        "Dancing Script",
+        "Caveat"
+      ],
+      "description": "Used for the café name and flourishes."
+    },
+    {
+      "path": "buttons.radius",
+      "label": "Button shape",
+      "type": "select",
+      "group": "Buttons",
+      "required": true,
+      "options": [
+        "Square",
+        "Rounded",
+        "Pill"
+      ]
+    },
+    {
+      "path": "contact.phone",
+      "label": "Phone",
+      "type": "text",
+      "group": "Contact",
+      "required": true,
+      "maxLength": 24
+    },
+    {
+      "path": "contact.whatsapp",
+      "label": "WhatsApp number",
+      "type": "text",
+      "group": "Contact",
+      "maxLength": 24,
+      "description": "Table requests open WhatsApp with this number. Leave empty to use the phone number."
+    },
+    {
+      "path": "contact.email",
+      "label": "Email",
+      "type": "text",
+      "group": "Contact",
+      "maxLength": 80
+    },
+    {
+      "path": "contact.address",
+      "label": "Address",
+      "type": "textarea",
+      "group": "Contact",
+      "required": true,
+      "maxLength": 160
+    },
+    {
+      "path": "social.instagram",
+      "label": "Instagram link",
+      "type": "url",
+      "group": "Contact",
+      "maxLength": 200,
+      "placeholder": "https://instagram.com/yourcafe",
+      "description": "Optional. Shown in the footer."
+    },
+    {
+      "path": "social.facebook",
+      "label": "Facebook link",
+      "type": "url",
+      "group": "Contact",
+      "maxLength": 200,
+      "placeholder": "https://facebook.com/yourcafe",
+      "description": "Optional. Shown in the footer."
+    },
+    {
+      "path": "social.youtube",
+      "label": "YouTube link",
+      "type": "url",
+      "group": "Contact",
+      "maxLength": 200,
+      "placeholder": "https://",
+      "description": "Optional. Filled from your Business Setup; shown as an icon when set."
+    },
+    {
+      "path": "social.x",
+      "label": "X (Twitter) link",
+      "type": "url",
+      "group": "Contact",
+      "maxLength": 200,
+      "placeholder": "https://",
+      "description": "Optional. Filled from your Business Setup; shown as an icon when set."
+    },
+    {
+      "path": "social.linkedin",
+      "label": "LinkedIn link",
+      "type": "url",
+      "group": "Contact",
+      "maxLength": 200,
+      "placeholder": "https://",
+      "description": "Optional. Filled from your Business Setup; shown as an icon when set."
+    },
+    {
+      "path": "hours",
+      "label": "Opening hours",
+      "type": "list",
+      "group": "Opening hours",
+      "min": 1,
+      "max": 7,
+      "itemLabel": "days",
+      "itemFields": [
+        {
+          "path": "days",
+          "label": "Days",
+          "type": "text",
+          "group": "Hours",
+          "required": true,
+          "maxLength": 24
+        },
+        {
+          "path": "time",
+          "label": "Time",
+          "type": "text",
+          "group": "Hours",
+          "required": true,
+          "maxLength": 32
+        }
+      ]
+    },
+    {
+      "path": "currency",
+      "label": "Currency symbol",
+      "type": "text",
+      "group": "Menu",
+      "required": true,
+      "maxLength": 3
+    },
+    {
+      "path": "menu",
+      "label": "Menu items",
+      "type": "list",
+      "group": "Menu",
+      "min": 1,
+      "max": 60,
+      "itemLabel": "name",
+      "itemFields": [
+        {
+          "path": "name",
+          "label": "Dish",
+          "type": "text",
+          "group": "Item",
+          "required": true,
+          "maxLength": 48
+        },
+        {
+          "path": "category",
+          "label": "Category",
+          "type": "select",
+          "group": "Item",
+          "required": true,
+          "options": [
+            "Coffee & Drinks",
+            "Breakfast",
+            "Mains",
+            "Desserts"
+          ]
+        },
+        {
+          "path": "description",
+          "label": "Description",
+          "type": "textarea",
+          "group": "Item",
+          "maxLength": 140
+        },
+        {
+          "path": "price",
+          "label": "Price",
+          "type": "number",
+          "group": "Item",
+          "required": true,
+          "min": 0,
+          "max": 100000
+        },
+        {
+          "path": "image",
+          "label": "Photo",
+          "type": "image",
+          "group": "Item",
+          "required": true
+        },
+        {
+          "path": "diet",
+          "label": "Diet",
+          "type": "select",
+          "group": "Item",
+          "required": true,
+          "options": [
+            "Veg",
+            "Non-veg",
+            "Vegan"
+          ]
+        },
+        {
+          "path": "badge",
+          "label": "Badge",
+          "type": "text",
+          "group": "Item",
+          "maxLength": 20,
+          "description": "E.g. Chef's pick. Leave empty for none."
+        },
+        {
+          "path": "featured",
+          "label": "Show on home page",
+          "type": "boolean",
+          "group": "Item"
+        }
+      ]
+    }
+  ],
+  "sectionFields": {
+    "testimonials": [
+      {
+        "path": "heading",
+        "label": "Heading",
+        "type": "text",
+        "group": "Content",
+        "required": true,
+        "maxLength": 80
+      },
+      {
+        "path": "items",
+        "label": "Reviews",
+        "type": "list",
+        "group": "Content",
+        "min": 1,
+        "max": 6,
+        "itemLabel": "name",
+        "itemFields": [
+          {
+            "path": "name",
+            "label": "Name",
+            "type": "text",
+            "group": "Review",
+            "required": true,
+            "maxLength": 40
+          },
+          {
+            "path": "note",
+            "label": "Detail",
+            "type": "text",
+            "group": "Review",
+            "maxLength": 40
+          },
+          {
+            "path": "quote",
+            "label": "Quote",
+            "type": "textarea",
+            "group": "Review",
+            "required": true,
+            "maxLength": 240
+          }
+        ]
+      }
+    ],
+    "gallery-grid": [
+      {
+        "path": "eyebrow",
+        "label": "Eyebrow",
+        "type": "text",
+        "group": "Content",
+        "maxLength": 40
+      },
+      {
+        "path": "heading",
+        "label": "Heading",
+        "type": "text",
+        "group": "Content",
+        "required": true,
+        "maxLength": 80
+      },
+      {
+        "path": "intro",
+        "label": "Intro",
+        "type": "textarea",
+        "group": "Content",
+        "maxLength": 200
+      },
+      {
+        "path": "layout",
+        "label": "Layout",
+        "type": "select",
+        "group": "Layout",
+        "required": true,
+        "options": [
+          "Mosaic",
+          "Grid"
+        ]
+      },
+      {
+        "path": "images",
+        "label": "Photos",
+        "type": "list",
+        "group": "Content",
+        "min": 1,
+        "max": 12,
+        "itemLabel": "caption",
+        "itemFields": [
+          {
+            "path": "image",
+            "label": "Photo",
+            "type": "image",
+            "group": "Photo",
+            "required": true
+          },
+          {
+            "path": "caption",
+            "label": "Caption",
+            "type": "text",
+            "group": "Photo",
+            "maxLength": 48
+          }
+        ]
+      }
+    ],
+    "reservation-form": [
+      {
+        "path": "eyebrow",
+        "label": "Eyebrow",
+        "type": "text",
+        "group": "Content",
+        "maxLength": 40
+      },
+      {
+        "path": "heading",
+        "label": "Heading",
+        "type": "text",
+        "group": "Content",
+        "required": true,
+        "maxLength": 80
+      },
+      {
+        "path": "intro",
+        "label": "Intro",
+        "type": "textarea",
+        "group": "Content",
+        "maxLength": 240
+      },
+      {
+        "path": "image",
+        "label": "Side image",
+        "type": "image",
+        "group": "Media",
+        "required": true
+      },
+      {
+        "path": "slots",
+        "label": "Time slots",
+        "type": "stringList",
+        "group": "Booking",
+        "min": 1,
+        "max": 24,
+        "maxLength": 12
+      },
+      {
+        "path": "maxGuests",
+        "label": "Largest party",
+        "type": "number",
+        "group": "Booking",
+        "required": true,
+        "min": 1,
+        "max": 50
+      },
+      {
+        "path": "submitLabel",
+        "label": "Button label",
+        "type": "text",
+        "group": "Booking",
+        "required": true,
+        "maxLength": 32
+      },
+      {
+        "path": "note",
+        "label": "Small print",
+        "type": "text",
+        "group": "Booking",
+        "maxLength": 160
+      }
+    ],
+    "opening-hours": [
+      {
+        "path": "eyebrow",
+        "label": "Eyebrow",
+        "type": "text",
+        "group": "Content",
+        "maxLength": 40
+      },
+      {
+        "path": "heading",
+        "label": "Heading",
+        "type": "text",
+        "group": "Content",
+        "required": true,
+        "maxLength": 80
+      },
+      {
+        "path": "intro",
+        "label": "Intro",
+        "type": "textarea",
+        "group": "Content",
+        "maxLength": 200
+      },
+      {
+        "path": "image",
+        "label": "Image",
+        "type": "image",
+        "group": "Media",
+        "required": true
+      },
+      {
+        "path": "showDirections",
+        "label": "Directions link",
+        "type": "boolean",
+        "group": "Layout"
+      }
+    ],
+    "cta-banner": [
+      {
+        "path": "heading",
+        "label": "Heading",
+        "type": "text",
+        "group": "Content",
+        "required": true,
+        "maxLength": 80
+      },
+      {
+        "path": "text",
+        "label": "Text",
+        "type": "textarea",
+        "group": "Content",
+        "maxLength": 200
+      },
+      {
+        "path": "buttonLabel",
+        "label": "Button label",
+        "type": "text",
+        "group": "Content",
+        "required": true,
+        "maxLength": 24
+      },
+      {
+        "path": "image",
+        "label": "Background image",
+        "type": "image",
+        "group": "Media",
+        "required": true
+      }
+    ],
+    "navbar": [
+      {
+        "path": "ctaLabel",
+        "label": "Button label",
+        "type": "text",
+        "group": "Content",
+        "required": true,
+        "maxLength": 24
+      }
+    ],
+    "hero": [
+      {
+        "path": "variant",
+        "label": "Layout",
+        "type": "select",
+        "group": "Layout",
+        "required": true,
+        "options": [
+          "Full",
+          "Compact"
+        ]
+      },
+      {
+        "path": "eyebrow",
+        "label": "Eyebrow",
+        "type": "text",
+        "group": "Content",
+        "maxLength": 40
+      },
+      {
+        "path": "script",
+        "label": "Script line",
+        "type": "text",
+        "group": "Content",
+        "maxLength": 28,
+        "description": "Large handwritten-style line."
+      },
+      {
+        "path": "heading",
+        "label": "Heading",
+        "type": "text",
+        "group": "Content",
+        "required": true,
+        "maxLength": 90
+      },
+      {
+        "path": "subheading",
+        "label": "Description",
+        "type": "textarea",
+        "group": "Content",
+        "maxLength": 220
+      },
+      {
+        "path": "primaryCta",
+        "label": "Primary button",
+        "type": "text",
+        "group": "Buttons",
+        "maxLength": 24,
+        "description": "Opens the menu. Leave empty to hide."
+      },
+      {
+        "path": "secondaryCta",
+        "label": "Secondary button",
+        "type": "text",
+        "group": "Buttons",
+        "maxLength": 24,
+        "description": "Opens reservations. Leave empty to hide."
+      },
+      {
+        "path": "image",
+        "label": "Background image",
+        "type": "image",
+        "group": "Media",
+        "required": true
+      }
+    ],
+    "menu-grid": [
+      {
+        "path": "script",
+        "label": "Script title",
+        "type": "text",
+        "group": "Content",
+        "maxLength": 28
+      },
+      {
+        "path": "heading",
+        "label": "Heading",
+        "type": "text",
+        "group": "Content",
+        "required": true,
+        "maxLength": 60
+      },
+      {
+        "path": "intro",
+        "label": "Intro",
+        "type": "textarea",
+        "group": "Content",
+        "maxLength": 200
+      },
+      {
+        "path": "featuredOnly",
+        "label": "Only dishes marked 'Show on home page'",
+        "type": "boolean",
+        "group": "Items"
+      },
+      {
+        "path": "limit",
+        "label": "Maximum dishes",
+        "type": "number",
+        "group": "Items",
+        "required": true,
+        "min": 1,
+        "max": 60
+      },
+      {
+        "path": "showCategories",
+        "label": "Group by category",
+        "type": "boolean",
+        "group": "Layout"
+      },
+      {
+        "path": "showImages",
+        "label": "Small round photos",
+        "type": "boolean",
+        "group": "Layout"
+      },
+      {
+        "path": "ctaLabel",
+        "label": "Button to full menu",
+        "type": "text",
+        "group": "Content",
+        "maxLength": 24,
+        "description": "Leave empty to hide."
+      }
+    ],
+    "story": [
+      {
+        "path": "script",
+        "label": "Script title",
+        "type": "text",
+        "group": "Content",
+        "maxLength": 28
+      },
+      {
+        "path": "heading",
+        "label": "Heading",
+        "type": "text",
+        "group": "Content",
+        "required": true,
+        "maxLength": 90
+      },
+      {
+        "path": "body",
+        "label": "Story",
+        "type": "textarea",
+        "group": "Content",
+        "required": true,
+        "maxLength": 600
+      },
+      {
+        "path": "signature",
+        "label": "Signature",
+        "type": "text",
+        "group": "Content",
+        "maxLength": 40
+      },
+      {
+        "path": "image",
+        "label": "Left photo",
+        "type": "image",
+        "group": "Media",
+        "required": true
+      },
+      {
+        "path": "imageSecondary",
+        "label": "Centre photo",
+        "type": "image",
+        "group": "Media"
+      },
+      {
+        "path": "imageThird",
+        "label": "Right photo",
+        "type": "image",
+        "group": "Media"
+      }
+    ],
+    "contact-footer": [
+      {
+        "path": "blurb",
+        "label": "About line",
+        "type": "textarea",
+        "group": "Content",
+        "maxLength": 160
+      },
+      {
+        "path": "showHours",
+        "label": "Show opening hours",
+        "type": "boolean",
+        "group": "Layout"
+      }
+    ]
+  },
+  "pages": {
+    "home": {
+      "title": "Home",
+      "sections": [
+        {
+          "id": "nav",
+          "type": "navbar",
+          "visible": true,
+          "props": {
+            "ctaLabel": "Book a table"
+          }
+        },
+        {
+          "id": "hero",
+          "type": "hero",
+          "visible": true,
+          "props": {
+            "variant": "Full",
+            "eyebrow": "Café · Bakery · Brunch",
+            "script": "Hello, sunshine",
+            "heading": "Fresh bakes and good coffee, made with love every morning",
+            "subheading": "A cosy neighbourhood café for slow breakfasts, long brunches and the best croissant in town.",
+            "primaryCta": "See the menu",
+            "secondaryCta": "Book a table",
+            "image": "https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=1600&auto=format&fit=crop&q=75"
+          }
+        },
+        {
+          "id": "story",
+          "type": "story",
+          "visible": true,
+          "props": {
+            "script": "Our little story",
+            "heading": "Baked at dawn, served with a smile",
+            "body": "It began with a sourdough starter and a borrowed oven. Today we bake everything in-house before sunrise, roast our coffee in small batches and keep the tables free for anyone who wants to stay a while.",
+            "signature": "Meera & Kabir",
+            "image": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=900&auto=format&fit=crop&q=75",
+            "imageSecondary": "https://images.unsplash.com/photo-1484723091739-30a097e8f929?w=900&auto=format&fit=crop&q=75",
+            "imageThird": "https://images.unsplash.com/photo-1551024601-bec78aea704b?w=900&auto=format&fit=crop&q=75"
+          }
+        },
+        {
+          "id": "featured",
+          "type": "menu-grid",
+          "visible": true,
+          "props": {
+            "script": "Guest favourites",
+            "heading": "From our kitchen",
+            "intro": "A few of the plates our regulars keep coming back for.",
+            "featuredOnly": true,
+            "limit": 6,
+            "showCategories": false,
+            "showImages": true,
+            "ctaLabel": "View full menu"
+          }
+        },
+        {
+          "id": "reviews",
+          "type": "testimonials",
+          "visible": true,
+          "props": {
+            "heading": "What our regulars say",
+            "items": [
+              {
+                "name": "Meera K.",
+                "note": "Weekend brunch regular",
+                "quote": "The French toast is unreal and the coffee is the best in the neighbourhood. We've made it our Sunday ritual."
+              },
+              {
+                "name": "Arjun S.",
+                "note": "Works from here weekly",
+                "quote": "Great light, friendly staff and they never hurry you. The buddha bowl keeps me going all afternoon."
+              },
+              {
+                "name": "Fatima R.",
+                "note": "Birthday dinner",
+                "quote": "Booked a table for eight on WhatsApp in two minutes. The team made the evening feel really special."
+              }
+            ]
+          }
+        },
+        {
+          "id": "moments",
+          "type": "gallery-grid",
+          "visible": true,
+          "props": {
+            "eyebrow": "Inside the café",
+            "heading": "Little moments",
+            "intro": "",
+            "layout": "Mosaic",
+            "images": [
+              {
+                "image": "https://images.unsplash.com/photo-1521017432531-fbd92d768814?w=1200&auto=format&fit=crop&q=75",
+                "caption": "The dining room"
+              },
+              {
+                "image": "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=900&auto=format&fit=crop&q=75",
+                "caption": "Coffee for two"
+              },
+              {
+                "image": "https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=900&auto=format&fit=crop&q=75",
+                "caption": "Pancake Sundays"
+              },
+              {
+                "image": "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=900&auto=format&fit=crop&q=75",
+                "caption": "The coffee bar"
+              },
+              {
+                "image": "https://images.unsplash.com/photo-1497034825429-c343d7c6a68f?w=900&auto=format&fit=crop&q=75",
+                "caption": "Gelato"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cta",
+          "type": "cta-banner",
+          "visible": true,
+          "props": {
+            "heading": "Weekend brunch? Save a table.",
+            "text": "We keep a few tables for walk-ins, but weekends fill up fast.",
+            "buttonLabel": "Book a table",
+            "image": "https://images.unsplash.com/photo-1559339352-11d035aa65de?w=1600&auto=format&fit=crop&q=75"
+          }
+        },
+        {
+          "id": "footer",
+          "type": "contact-footer",
+          "visible": true,
+          "props": {
+            "blurb": "Small-batch bakes, slow coffee and long brunches in a sunlit corner of the city.",
+            "showHours": true
+          }
+        }
+      ]
+    },
+    "menu": {
+      "title": "Menu",
+      "sections": [
+        {
+          "id": "nav",
+          "type": "navbar",
+          "visible": true,
+          "props": {
+            "ctaLabel": "Book a table"
+          }
+        },
+        {
+          "id": "hero",
+          "type": "hero",
+          "visible": true,
+          "props": {
+            "variant": "Compact",
+            "eyebrow": "The menu",
+            "script": "Made fresh",
+            "heading": "Baked, brewed and plated every day",
+            "subheading": "Breakfast till noon, kitchen open till 9:30 PM.",
+            "primaryCta": "",
+            "secondaryCta": "",
+            "image": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=1600&auto=format&fit=crop&q=75"
+          }
+        },
+        {
+          "id": "menu",
+          "type": "menu-grid",
+          "visible": true,
+          "props": {
+            "script": "",
+            "heading": "Everything we serve",
+            "intro": "Prices include taxes. Ask us about allergens.",
+            "featuredOnly": false,
+            "limit": 60,
+            "showCategories": true,
+            "showImages": false,
+            "ctaLabel": ""
+          }
+        },
+        {
+          "id": "cta",
+          "type": "cta-banner",
+          "visible": true,
+          "props": {
+            "heading": "Planning a celebration?",
+            "text": "Birthday brunches and private mornings for up to 30 guests.",
+            "buttonLabel": "Send a request",
+            "image": "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=1600&auto=format&fit=crop&q=75"
+          }
+        },
+        {
+          "id": "footer",
+          "type": "contact-footer",
+          "visible": true,
+          "props": {
+            "blurb": "Small-batch bakes, slow coffee and long brunches in a sunlit corner of the city.",
+            "showHours": true
+          }
+        }
+      ]
+    },
+    "booking": {
+      "title": "Reservations",
+      "sections": [
+        {
+          "id": "nav",
+          "type": "navbar",
+          "visible": true,
+          "props": {
+            "ctaLabel": "Book a table"
+          }
+        },
+        {
+          "id": "hero",
+          "type": "hero",
+          "visible": true,
+          "props": {
+            "variant": "Compact",
+            "eyebrow": "Reservations",
+            "script": "See you soon",
+            "heading": "Save your table",
+            "subheading": "Send a request in under a minute; we confirm on WhatsApp.",
+            "primaryCta": "",
+            "secondaryCta": "",
+            "image": "https://images.unsplash.com/photo-1559339352-11d035aa65de?w=1600&auto=format&fit=crop&q=75"
+          }
+        },
+        {
+          "id": "reserve",
+          "type": "reservation-form",
+          "visible": true,
+          "props": {
+            "eyebrow": "Book a table",
+            "heading": "When are you visiting?",
+            "intro": "Choose a date, time and party size. Your request opens in WhatsApp so you can send it straight to us.",
+            "image": "https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=1200&auto=format&fit=crop&q=75",
+            "slots": [
+              "8:00 AM",
+              "9:30 AM",
+              "11:00 AM",
+              "12:30 PM",
+              "4:00 PM",
+              "7:00 PM",
+              "8:30 PM"
+            ],
+            "maxGuests": 10,
+            "submitLabel": "Request on WhatsApp",
+            "note": "Tables are held for 15 minutes. For larger groups, please call us."
+          }
+        },
+        {
+          "id": "footer",
+          "type": "contact-footer",
+          "visible": true,
+          "props": {
+            "blurb": "Small-batch bakes, slow coffee and long brunches in a sunlit corner of the city.",
+            "showHours": true
+          }
+        }
+      ]
+    },
+    "gallery": {
+      "title": "Gallery",
+      "sections": [
+        {
+          "id": "nav",
+          "type": "navbar",
+          "visible": true,
+          "props": {
+            "ctaLabel": "Book a table"
+          }
+        },
+        {
+          "id": "hero",
+          "type": "hero",
+          "visible": true,
+          "props": {
+            "variant": "Compact",
+            "eyebrow": "Gallery",
+            "script": "A peek inside",
+            "heading": "Our café, our bakes, our people",
+            "subheading": "",
+            "primaryCta": "",
+            "secondaryCta": "",
+            "image": "https://images.unsplash.com/photo-1521017432531-fbd92d768814?w=1600&auto=format&fit=crop&q=75"
+          }
+        },
+        {
+          "id": "photos",
+          "type": "gallery-grid",
+          "visible": true,
+          "props": {
+            "eyebrow": "",
+            "heading": "Moments at Rose & Rye",
+            "intro": "",
+            "layout": "Grid",
+            "images": [
+              {
+                "image": "https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=1200&auto=format&fit=crop&q=75",
+                "caption": "Morning light"
+              },
+              {
+                "image": "https://images.unsplash.com/photo-1484723091739-30a097e8f929?w=1200&auto=format&fit=crop&q=75",
+                "caption": "French toast"
+              },
+              {
+                "image": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=1200&auto=format&fit=crop&q=75",
+                "caption": "Latte art"
+              },
+              {
+                "image": "https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=1200&auto=format&fit=crop&q=75",
+                "caption": "Pancakes"
+              },
+              {
+                "image": "https://images.unsplash.com/photo-1551024601-bec78aea704b?w=1200&auto=format&fit=crop&q=75",
+                "caption": "Fresh bakes"
+              },
+              {
+                "image": "https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=1200&auto=format&fit=crop&q=75",
+                "caption": "Pour-over bar"
+              }
+            ]
+          }
+        },
+        {
+          "id": "footer",
+          "type": "contact-footer",
+          "visible": true,
+          "props": {
+            "blurb": "Small-batch bakes, slow coffee and long brunches in a sunlit corner of the city.",
+            "showHours": true
+          }
+        }
+      ]
+    },
+    "contact": {
+      "title": "Visit us",
+      "sections": [
+        {
+          "id": "nav",
+          "type": "navbar",
+          "visible": true,
+          "props": {
+            "ctaLabel": "Book a table"
+          }
+        },
+        {
+          "id": "visit",
+          "type": "opening-hours",
+          "visible": true,
+          "props": {
+            "eyebrow": "Visit us",
+            "heading": "Come say hello",
+            "intro": "Two minutes from the main road; look for the pink door.",
+            "image": "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=1200&auto=format&fit=crop&q=75",
+            "showDirections": true
+          }
+        },
+        {
+          "id": "cta",
+          "type": "cta-banner",
+          "visible": true,
+          "props": {
+            "heading": "Coming with friends?",
+            "text": "Send us a table request and we'll have it ready.",
+            "buttonLabel": "Book a table",
+            "image": "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=1600&auto=format&fit=crop&q=75"
+          }
+        },
+        {
+          "id": "footer",
+          "type": "contact-footer",
+          "visible": true,
+          "props": {
+            "blurb": "Small-batch bakes, slow coffee and long brunches in a sunlit corner of the city.",
+            "showHours": true
+          }
+        }
+      ]
+    }
+  },
+  "palettes": [
+    {
+      "id": "rosewood",
+      "name": "Rosewood",
+      "colors": {
+        "primary": "#A9545D",
+        "primaryDark": "#86414A",
+        "secondary": "#E8B4A0"
+      },
+      "gradient": {
+        "enabled": false,
+        "from": "#A9545D",
+        "to": "#E8B4A0",
+        "angle": 135
+      }
+    },
+    {
+      "id": "blush",
+      "name": "Blush",
+      "colors": {
+        "primary": "#C2566B",
+        "primaryDark": "#9A4054",
+        "secondary": "#F2A07B"
+      },
+      "gradient": {
+        "enabled": true,
+        "from": "#C2566B",
+        "to": "#F2A07B",
+        "angle": 120
+      }
+    },
+    {
+      "id": "sage",
+      "name": "Sage",
+      "colors": {
+        "primary": "#557A5C",
+        "primaryDark": "#425F47",
+        "secondary": "#C7D9B7"
+      },
+      "gradient": {
+        "enabled": false,
+        "from": "#557A5C",
+        "to": "#C7D9B7",
+        "angle": 135
+      }
+    },
+    {
+      "id": "lavender",
+      "name": "Lavender",
+      "colors": {
+        "primary": "#7A63B8",
+        "primaryDark": "#5E4A96",
+        "secondary": "#D07AAE"
+      },
+      "gradient": {
+        "enabled": true,
+        "from": "#7A63B8",
+        "to": "#D07AAE",
+        "angle": 135
+      }
+    },
+    {
+      "id": "mocha",
+      "name": "Mocha",
+      "colors": {
+        "primary": "#7A5134",
+        "primaryDark": "#5C3C26",
+        "secondary": "#D8B48A"
+      },
+      "gradient": {
+        "enabled": false,
+        "from": "#7A5134",
+        "to": "#D8B48A",
+        "angle": 135
+      }
+    },
+    {
+      "id": "lagoon",
+      "name": "Lagoon",
+      "colors": {
+        "primary": "#2F6F95",
+        "primaryDark": "#245673",
+        "secondary": "#4FB3C8"
+      },
+      "gradient": {
+        "enabled": true,
+        "from": "#2F6F95",
+        "to": "#4FB3C8",
+        "angle": 135
+      }
+    }
+  ]
+}
