@@ -1,20 +1,20 @@
 "use client";
 
-// UI/UX first, per AGENTS.md "Build order" — this is a brand-new page, so everything beyond the
-// live session (name, email, role) is local/mock state for now, clearly labeled, the same way
-// Settings' Notifications card is mock while Business Profile is real. Only Settings' real
-// Business Profile + Account cards are backed by a database today; wiring a real PATCH for the
-// personal-details fields here (phone, job title, bio, photo) is the deliberate next step once
-// this layout is agreed, not part of this pass.
+// Real: name/phone/job title/bio persist to restaurant_cafe_management_os.users (PATCH
+// /api/profile) and the photo uploads to Cloudinary (POST/DELETE /api/profile/avatar) — see
+// scripts/migrations/010_user_profile_fields.sql and orycms/lib/cloudinary.ts. "Role and access"
+// stays read-only/mock since this app has no separate staff/role system yet (useOryCMSSession
+// always resolves roleName to "Owner").
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Briefcase, Camera, FileText, Mail, Phone, Settings as SettingsIcon, ShieldCheck, User } from "lucide-react";
+import { Briefcase, Camera, FileText, Globe, Loader2, Mail, Phone, Settings as SettingsIcon, ShieldCheck, Trash2, User } from "lucide-react";
 import { AppShell } from "@/components/dashboard/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn, oryCMSAvatarUrl } from "@/lib/utils";
 import { useOryCMSSession } from "@/hooks";
@@ -50,29 +50,47 @@ interface ProfileFields {
   phone: string;
   jobTitle: string;
   bio: string;
+  country: string;
 }
 
+const EMPTY: ProfileFields = { name: "", phone: "", jobTitle: "", bio: "", country: "India" };
+
+// Shortlist for this product's current markets — India first/default, rest alphabetical.
+const COUNTRIES = [
+  "India",
+  "Australia",
+  "Canada",
+  "Germany",
+  "Nepal",
+  "Singapore",
+  "United Arab Emirates",
+  "United Kingdom",
+  "United States",
+] as const;
+
 export default function ProfilePage() {
-  const { user, roleName, loaded } = useOryCMSSession();
+  const { user, roleName, loaded, refresh } = useOryCMSSession();
 
-  const initial: ProfileFields = {
-    name: user?.name ?? "",
-    phone: "",
-    jobTitle: roleName ?? "",
-    bio: "",
-  };
+  const [fields, setFields] = useState<ProfileFields>(EMPTY);
+  const [saved, setSaved] = useState<ProfileFields>(EMPTY);
+  const [synced, setSynced] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const [fields, setFields] = useState<ProfileFields>(initial);
-  const [saved, setSaved] = useState<ProfileFields>(initial);
-
-  // Session loads async — sync local state once the real name/role come in, but only before the
-  // person has touched anything (don't clobber in-progress edits on an unrelated re-render).
+  // Session loads async — pull the real row in once, the first time it's available. Guarded by
+  // `synced` (not `dirty`) so we don't keep re-syncing after every save response.
   useEffect(() => {
-    if (!loaded) return;
-    setFields((f) => (f === saved ? { ...f, name: user?.name ?? f.name, jobTitle: f.jobTitle || roleName || "" } : f));
-    setSaved((s) => ({ ...s, name: user?.name ?? s.name, jobTitle: s.jobTitle || roleName || "" }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, user?.name, roleName]);
+    if (!loaded || !user || synced) return;
+    const fromServer: ProfileFields = {
+      name: user.name ?? "",
+      phone: user.phone ?? "",
+      jobTitle: user.jobTitle ?? roleName ?? "",
+      bio: user.bio ?? "",
+      country: user.country || "India",
+    };
+    setFields(fromServer);
+    setSaved(fromServer);
+    setSynced(true);
+  }, [loaded, user, roleName, synced]);
 
   const dirty = JSON.stringify(fields) !== JSON.stringify(saved);
 
@@ -82,9 +100,30 @@ export default function ProfilePage() {
       setFields((f) => ({ ...f, [key]: e.target.value })),
   });
 
-  const handleSave = () => {
-    setSaved(fields);
-    toast.success("Profile details saved", { description: "Demo only — this part isn't wired to a backend yet." });
+  const handleSave = async () => {
+    if (!fields.name.trim()) {
+      toast.error("Name is required.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(fields),
+      });
+      const body = (await res.json().catch(() => null)) as { success?: boolean; error?: { message: string } } | null;
+      if (!res.ok || !body?.success) {
+        throw new Error(body?.error?.message ?? "Couldn't save your profile.");
+      }
+      setSaved(fields);
+      await refresh();
+      toast.success("Profile saved");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't save your profile.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const displayName = user?.name?.trim() || user?.email || "Account";
@@ -95,6 +134,56 @@ export default function ProfilePage() {
       .slice(0, 2)
       .map((part) => part[0]?.toUpperCase())
       .join("") || displayName[0]?.toUpperCase() || "?";
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  const handlePickPhoto = () => fileInputRef.current?.click();
+
+  const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow re-selecting the same file later
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Image must be 5MB or smaller.");
+      return;
+    }
+
+    setUploadingPhoto(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/profile/avatar", { method: "POST", body: form });
+      const body = (await res.json().catch(() => null)) as { success?: boolean; error?: { message: string } } | null;
+      if (!res.ok || !body?.success) {
+        throw new Error(body?.error?.message ?? "Couldn't upload that photo.");
+      }
+      await refresh();
+      toast.success("Profile photo updated");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't upload that photo.");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setUploadingPhoto(true);
+    try {
+      const res = await fetch("/api/profile/avatar", { method: "DELETE" });
+      const body = (await res.json().catch(() => null)) as { success?: boolean; error?: { message: string } } | null;
+      if (!res.ok || !body?.success) {
+        throw new Error(body?.error?.message ?? "Couldn't remove that photo.");
+      }
+      await refresh();
+      toast.success("Profile photo removed");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't remove that photo.");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   return (
     <AppShell section="Profile">
@@ -136,6 +225,23 @@ export default function ProfilePage() {
                   </span>
                   <Input {...field("jobTitle")} placeholder="e.g. Owner, Manager" />
                 </label>
+                <label className="space-y-1.5">
+                  <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-muted-foreground">
+                    <Globe className="h-3 w-3" /> Country
+                  </span>
+                  <Select value={fields.country} onValueChange={(v) => setFields((f) => ({ ...f, country: v }))}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COUNTRIES.map((c) => (
+                        <SelectItem key={c} value={c}>
+                          {c}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
                 <label className="space-y-1.5 md:col-span-2">
                   <span className="text-[11.5px] font-medium text-muted-foreground">About</span>
                   <Textarea rows={3} {...field("bio")} placeholder="A short note about yourself (optional)." />
@@ -143,11 +249,11 @@ export default function ProfilePage() {
               </div>
 
               <div className="mt-5 flex items-center justify-end gap-2 border-t border-border pt-4">
-                <Button variant="outline" onClick={() => setFields(saved)} disabled={!dirty}>
+                <Button variant="outline" onClick={() => setFields(saved)} disabled={!dirty || saving}>
                   Discard changes
                 </Button>
-                <Button onClick={handleSave} disabled={!dirty}>
-                  Save changes
+                <Button onClick={handleSave} disabled={!dirty || saving}>
+                  {saving ? "Saving…" : "Save changes"}
                 </Button>
               </div>
             </Card>
@@ -172,8 +278,15 @@ export default function ProfilePage() {
             <Card className="p-5">
               <SectionHeader icon={User} title="Profile photo" description="Shown in the sidebar and wherever your name appears." />
               <div className="mt-5 flex flex-col items-center gap-3 text-center">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={handlePhotoSelected}
+                />
                 <Avatar className="h-20 w-20 border border-border">
-                  {user?.id && <AvatarImage src={oryCMSAvatarUrl(user.id)} alt="" />}
+                  {user?.id && <AvatarImage src={user.avatarUrl ?? oryCMSAvatarUrl(user.id)} alt="" />}
                   <AvatarFallback className="bg-gradient-to-br from-chart-3 to-chart-4 text-lg font-semibold text-white">
                     {initials}
                   </AvatarFallback>
@@ -182,10 +295,17 @@ export default function ProfilePage() {
                   <div className="text-[13.5px] font-medium">{displayName}</div>
                   <div className="mt-0.5 truncate text-[11.5px] text-muted-foreground">{user?.email ?? "—"}</div>
                 </div>
-                <Button type="button" variant="outline" className="w-full" disabled title="Photo upload isn't available yet">
-                  <Camera className="mr-2 h-3.5 w-3.5" />
-                  Change photo
+                <Button type="button" variant="outline" className="w-full" onClick={handlePickPhoto} disabled={uploadingPhoto}>
+                  {uploadingPhoto ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Camera className="mr-2 h-3.5 w-3.5" />}
+                  {uploadingPhoto ? "Uploading…" : "Change photo"}
                 </Button>
+                {user?.avatarUrl && (
+                  <Button type="button" variant="ghost" className="w-full text-destructive hover:text-destructive" onClick={handleRemovePhoto} disabled={uploadingPhoto}>
+                    <Trash2 className="mr-2 h-3.5 w-3.5" />
+                    Remove photo
+                  </Button>
+                )}
+                <p className="text-[11px] text-muted-foreground">JPG, PNG or WEBP, up to 5MB.</p>
               </div>
             </Card>
 

@@ -12,6 +12,11 @@ export interface SessionUser {
   id: string;
   name: string;
   email: string;
+  phone: string | null;
+  jobTitle: string | null;
+  bio: string | null;
+  avatarUrl: string | null;
+  country: string;
 }
 
 export const SESSION_COOKIE = "restro_session";
@@ -50,7 +55,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     if (!token || token.length > 128 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
 
     const res = await getTenantPool().query(
-      `SELECT u.id, u.name, u.email, s.id AS session_id, s.last_seen_at
+      `SELECT u.id, u.name, u.email, u.phone, u.job_title, u.bio, u.avatar_url, u.country, s.id AS session_id, s.last_seen_at
          FROM restaurant_cafe_management_os.sessions s
          JOIN restaurant_cafe_management_os.users u ON u.id = s.user_id
         WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW()`,
@@ -64,7 +69,16 @@ export async function getSessionUser(): Promise<SessionUser | null> {
         .query(`UPDATE restaurant_cafe_management_os.sessions SET last_seen_at = NOW() WHERE id = $1`, [row.session_id])
         .catch(() => {});
     }
-    return { id: row.id, name: row.name, email: row.email };
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      phone: row.phone,
+      jobTitle: row.job_title,
+      bio: row.bio,
+      avatarUrl: row.avatar_url,
+      country: row.country,
+    };
   } catch {
     return null;
   }
