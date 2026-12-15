@@ -1,13 +1,14 @@
 "use client";
 
-// Reservation request log. Website bookings arrive as "new" (POST /api/public/reservations from
-// the theme's booking form); staff confirm or decline, assign a table, then seat or mark
-// no-show. Staff-added bookings start confirmed. "Message" opens WhatsApp to the guest with a
-// ready confirmation — sent by the owner from their own WhatsApp, nothing is sent automatically.
+// Reservations against restaurant-cafe-backend's new Reservations module (added this pass —
+// no backend existed for this at all before; see AGENTS.md's migration checklist "List 2").
+// UI pattern ported from the old /admin/reservations screen (status pills, today/upcoming/past
+// grouping, table assignment, WhatsApp message link) — same meaning, new backend. New route, not
+// a replacement: the old page has real booking data with no migration path to this backend.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { MessageCircle, Phone, Plus, RefreshCw, Users } from "lucide-react";
+import { MessageCircle, Phone, Plus, RefreshCw, Users, Utensils } from "lucide-react";
 import { AppShell } from "@/components/dashboard/AppShell";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { EmptyState } from "@/components/dashboard/EmptyState";
@@ -17,9 +18,17 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { api } from "@/lib/client-api";
-import type { Reservation, ReservationStatus } from "@/lib/reservations";
-import type { TablesResponse } from "@/lib/tables-client";
+import {
+  listOutlets,
+  listReservations,
+  createReservation,
+  updateReservation,
+  listTables,
+  type Outlet,
+  type Reservation,
+  type ReservationStatus,
+  type DiningTable,
+} from "@/lib/pos-api";
 
 const POLL_MS = 15_000;
 type View = "today" | "upcoming" | "past";
@@ -30,66 +39,86 @@ const STATUS: Record<ReservationStatus, { label: string; className: string }> = 
   seated: { label: "Seated", className: "bg-success/10 text-success" },
   declined: { label: "Declined", className: "bg-surface-muted text-muted-foreground" },
   cancelled: { label: "Cancelled", className: "bg-surface-muted text-muted-foreground" },
-  "no-show": { label: "No-show", className: "bg-destructive/10 text-destructive" },
+  no_show: { label: "No-show", className: "bg-destructive/10 text-destructive" },
 };
 
-const dayKey = (d: Date) => d.toLocaleDateString("en-CA"); // YYYY-MM-DD, local
+const dayKey = (d: Date) => d.toLocaleDateString("en-CA");
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 
-function waLink(r: Reservation, businessName: string) {
+function waLink(r: Reservation) {
   const digits = r.customerPhone.replace(/\D/g, "");
   const phone = digits.length === 10 ? `91${digits}` : digits;
   const text =
     r.status === "declined"
       ? `Hi ${r.customerName}, sorry — we're fully booked for ${fmtDay(r.reservedFor)} at ${fmtTime(r.reservedFor)}. Hope to see you another time!`
-      : `Hi ${r.customerName}, your table for ${r.partySize} at ${businessName || "our restaurant"} is confirmed for ${fmtDay(r.reservedFor)} at ${fmtTime(r.reservedFor)}. See you soon!`;
+      : `Hi ${r.customerName}, your table for ${r.partySize} is confirmed for ${fmtDay(r.reservedFor)} at ${fmtTime(r.reservedFor)}. See you soon!`;
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }
 
-export default function ReservationsPage() {
+export default function ReservationsNewPage() {
+  const [outlet, setOutlet] = useState<Outlet | null>(null);
   const [items, setItems] = useState<Reservation[] | null>(null);
-  const [tables, setTables] = useState<TablesResponse["tables"]>([]);
+  const [tables, setTables] = useState<DiningTable[]>([]);
   const [view, setView] = useState<View>("today");
   const [adding, setAdding] = useState(false);
-  const [businessName, setBusinessName] = useState("");
-  const seen = useRef<Set<string> | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const load = async (manual = false) => {
+  const load = async (outletId: string, manual = false) => {
     try {
-      const { reservations } = await api<{ reservations: Reservation[] }>("/api/reservations");
-      if (seen.current) {
-        const fresh = reservations.filter((r) => r.status === "new" && !seen.current!.has(r.id));
-        if (fresh.length) toast.message(`${fresh.length} new booking request${fresh.length > 1 ? "s" : ""}`);
-      }
-      seen.current = new Set(reservations.map((r) => r.id));
-      setItems(reservations);
+      setItems(await listReservations(outletId));
     } catch (err) {
-      if (manual || !items) toast.error(err instanceof Error ? err.message : "Couldn't load reservations.");
+      if (manual) toast.error(err instanceof Error ? err.message : "Couldn't load reservations.");
     }
   };
 
   useEffect(() => {
-    void load();
-    api<TablesResponse>("/api/tables").then((t) => setTables(t.tables), () => {});
-    api<{ businessName: string }>("/api/site").then((s) => setBusinessName(s.businessName), () => {});
-    const interval = setInterval(() => void load(), POLL_MS);
-    return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void (async () => {
+      try {
+        const outlets = await listOutlets();
+        if (outlets.length === 0) {
+          setError("No outlets found for this tenant yet.");
+          return;
+        }
+        const current = outlets.find((o) => o.isDefault) ?? outlets[0];
+        setOutlet(current);
+        void load(current.id);
+        listTables(current.id).then(setTables, () => {});
+        const interval = setInterval(() => void load(current.id), POLL_MS);
+        return () => clearInterval(interval);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Couldn't connect to the backend. Sign out and back in, then try again.");
+      }
+    })();
   }, []);
 
   const patch = async (r: Reservation, body: { status?: ReservationStatus; tableId?: string | null }) => {
+    if (!outlet) return;
     const table = body.tableId !== undefined ? tables.find((t) => t.id === body.tableId) : undefined;
     setItems((prev) =>
-      (prev ?? []).map((x) => (x.id === r.id ? { ...x, ...body, ...(body.tableId !== undefined ? { tableLabel: table?.label ?? null } : {}) } : x)),
+      (prev ?? []).map((x) => (x.id === r.id ? { ...x, ...body, ...(body.tableId !== undefined ? { table: table ? { id: table.id, label: table.label } : null } : {}) } : x)),
     );
     try {
-      await api(`/api/reservations/${r.id}`, { method: "PATCH", body: JSON.stringify(body) });
+      await updateReservation(outlet.id, r.id, body);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't update the booking.");
-      void load(true);
+      void load(outlet.id, true);
     }
   };
+
+  if (error) {
+    return (
+      <AppShell section="Reservations">
+        <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
+          <div className="grid h-11 w-11 place-items-center rounded-xl border border-border bg-surface">
+            <Utensils className="h-5 w-5 text-muted-foreground" />
+          </div>
+          <p className="mt-2 text-[13.5px] font-medium">{error}</p>
+          <p className="max-w-sm text-[12.5px] text-muted-foreground">This screen talks to restaurant-cafe-backend directly — make sure it&apos;s running and that you&apos;re signed in.</p>
+        </div>
+      </AppShell>
+    );
+  }
 
   const today = dayKey(new Date());
   const all = items ?? [];
@@ -108,10 +137,10 @@ export default function ReservationsPage() {
         <PageHeader
           eyebrow="Tables & Floor"
           title="Reservations"
-          description="Booking requests from your website land here. Confirm, assign a table, and message the guest on WhatsApp."
+          description="Booking requests and staff-added bookings on the new POS backend."
           actions={[
-            { label: "Refresh", icon: RefreshCw, onClick: () => load(true) },
-            { label: "Add booking", icon: Plus, onClick: () => setAdding(true) },
+            { label: "Refresh", icon: RefreshCw, onClick: () => outlet && load(outlet.id, true) },
+            { label: "Add booking", icon: Plus, variant: "primary", onClick: () => setAdding(true) },
           ]}
         />
 
@@ -127,7 +156,7 @@ export default function ReservationsPage() {
                     onClick={() => setView(v)}
                     className={cn("h-8 rounded-md px-3 capitalize", view === v ? "bg-surface font-medium shadow-xs" : "text-muted-foreground hover:text-foreground")}
                   >
-                    {v === "past" ? "Past 7 days" : v} <span className="num text-muted-foreground">{byView[v].length}</span>
+                    {v === "past" ? "Past" : v} <span className="num text-muted-foreground">{byView[v].length}</span>
                   </button>
                 ))}
               </div>
@@ -137,8 +166,8 @@ export default function ReservationsPage() {
 
             {shown.length === 0 ? (
               <EmptyState
-                title={view === "today" ? "No bookings today" : view === "upcoming" ? "No upcoming bookings" : "Nothing in the last 7 days"}
-                detail="Guests book from the “Book a table” page on your website, or add phone bookings with “Add booking”."
+                title={view === "today" ? "No bookings today" : view === "upcoming" ? "No upcoming bookings" : "Nothing in the past"}
+                detail="Add phone bookings with “Add booking”."
               />
             ) : (
               <div className="overflow-hidden rounded-xl border border-border bg-surface">
@@ -201,7 +230,7 @@ export default function ReservationsPage() {
                               <Button className="h-8 px-3 text-[12px]" onClick={() => patch(r, { status: "seated" })}>
                                 Seat
                               </Button>
-                              <Button variant="outline" className="h-8 px-3 text-[12px]" onClick={() => patch(r, { status: "no-show" })}>
+                              <Button variant="outline" className="h-8 px-3 text-[12px]" onClick={() => patch(r, { status: "no_show" })}>
                                 No-show
                               </Button>
                               <Button variant="outline" className="h-8 px-3 text-[12px]" onClick={() => confirm(`Cancel ${r.customerName}'s booking?`) && patch(r, { status: "cancelled" })}>
@@ -211,7 +240,7 @@ export default function ReservationsPage() {
                           )}
                           {(open || r.status === "declined") && (
                             <a
-                              href={waLink(r, businessName)}
+                              href={waLink(r)}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2.5 text-[12px] font-medium hover:bg-surface-muted"
@@ -231,12 +260,29 @@ export default function ReservationsPage() {
         )}
       </div>
 
-      <AddBookingDialog open={adding} onOpenChange={setAdding} onAdded={(r) => setItems((prev) => [...(prev ?? []), r].sort((a, b) => a.reservedFor.localeCompare(b.reservedFor)))} />
+      {outlet && (
+        <AddBookingDialog
+          open={adding}
+          onOpenChange={setAdding}
+          outletId={outlet.id}
+          onAdded={(r) => setItems((prev) => [...(prev ?? []), r].sort((a, b) => a.reservedFor.localeCompare(b.reservedFor)))}
+        />
+      )}
     </AppShell>
   );
 }
 
-function AddBookingDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpenChange: (o: boolean) => void; onAdded: (r: Reservation) => void }) {
+function AddBookingDialog({
+  open,
+  onOpenChange,
+  outletId,
+  onAdded,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  outletId: string;
+  onAdded: (r: Reservation) => void;
+}) {
   const [form, setForm] = useState({ customerName: "", customerPhone: "", partySize: "2", date: new Date().toLocaleDateString("en-CA"), time: "20:00", notes: "" });
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -245,9 +291,14 @@ function AddBookingDialog({ open, onOpenChange, onAdded }: { open: boolean; onOp
     e.preventDefault();
     setSaving(true);
     try {
-      const { reservation } = await api<{ reservation: Reservation }>("/api/reservations", {
-        method: "POST",
-        body: JSON.stringify({ ...form, partySize: Number(form.partySize) }),
+      const reservedFor = new Date(`${form.date}T${form.time}:00`).toISOString();
+      const reservation = await createReservation(outletId, {
+        customerName: form.customerName,
+        customerPhone: form.customerPhone,
+        partySize: Number(form.partySize),
+        reservedFor,
+        notes: form.notes,
+        source: "staff",
       });
       onAdded(reservation);
       toast.success(`Booked ${reservation.customerName} for ${reservation.partySize}`);
