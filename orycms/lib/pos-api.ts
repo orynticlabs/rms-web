@@ -12,6 +12,9 @@ export interface Outlet {
   tenantId: string;
   name: string;
   address: string;
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
   phone: string | null;
   timezone: string;
   currency: string;
@@ -34,6 +37,9 @@ export interface Outlet {
 export interface OutletFields {
   name?: string;
   address?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
   phone?: string;
   timezone?: string;
   currency?: string;
@@ -216,6 +222,8 @@ export interface Order {
   subtotal: string;
   items: OrderItem[];
   createdAt: string;
+  /** Resolved server-side from the table session — null for takeaway/delivery. */
+  tableLabel?: string | null;
 }
 
 export interface TaxRule {
@@ -806,3 +814,126 @@ export const updateStaffRole = (outletId: string, userId: string, roleId: string
 
 export const removeStaff = (outletId: string, userId: string) =>
   backendApi<void>(`/outlets/${outletId}/staff/${userId}`, { method: "DELETE" });
+
+// ── Restaurant brand, logo, overview, settings, account, AI ─────────────────────────────────
+
+/** Fired on window after the business name or logo changes, so every brand display refreshes. */
+export const BRAND_UPDATED_EVENT = "rms:brand-updated";
+export const announceBrandUpdated = () => window.dispatchEvent(new Event(BRAND_UPDATED_EVENT));
+
+export interface TenantInfo {
+  id: string;
+  businessName: string;
+  displayId: string | null;
+}
+
+export const getTenant = () => backendApi<TenantInfo>("/tenants/current");
+
+export const updateTenant = (businessName: string) =>
+  backendApi<TenantInfo>("/tenants/current", { method: "PATCH", body: JSON.stringify({ businessName }) });
+
+export const uploadOutletLogo = (outletId: string, file: File) => {
+  const form = new FormData();
+  form.append("file", file);
+  return backendApiUpload<Outlet>(`/outlets/${outletId}/logo`, form);
+};
+
+export const removeOutletLogo = (outletId: string) => backendApi<Outlet>(`/outlets/${outletId}/logo`, { method: "DELETE" });
+
+export type OverviewTableStatus = "free" | "occupied" | "reserved" | "cleaning";
+
+export interface RestaurantOverview {
+  today: {
+    sales: number;
+    salesDelta: number;
+    orders: number;
+    activeOrders: number;
+    aov: number;
+    aovDelta: number;
+    dineIn: number;
+    dineInDelta: number;
+    reservations: number;
+    reservationsPending: number;
+  };
+  sales: Record<"Today" | "7D" | "30D", { d: string; v: number }[]>;
+  channels: { name: string; orders: number; sales: number }[];
+  kitchen: { avgPrepMinutes: number | null; tickets: { kot: string; table: string; items: string; minutes: number; status: string }[] };
+  topItems: { name: string; qty: number }[];
+  tables: { total: number; occupied: number; turnover: number; layout: { id: string; status: OverviewTableStatus }[] };
+  lowStock: { name: string; left: string; par: string }[];
+  recentOrders: { id: string; time: string; customer: string; items: number; channel: string; status: string; amount: number }[];
+}
+
+export const getOverview = (outletId: string) => backendApi<RestaurantOverview>(`/outlets/${outletId}/overview`);
+
+export const getVoiceSettings = () => backendApi<import("./voice-settings-types").VoiceAnnouncementSettings>("/tenants/current/voice-settings");
+
+export const updateVoiceSettings = (settings: import("./voice-settings-types").VoiceAnnouncementSettings) =>
+  backendApi<import("./voice-settings-types").VoiceAnnouncementSettings>("/tenants/current/voice-settings", {
+    method: "PUT",
+    body: JSON.stringify(settings),
+  });
+
+export interface AccountProfile {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  jobTitle: string | null;
+  bio: string | null;
+  avatarUrl: string | null;
+  country: string;
+  userDisplayId: string | null;
+  tenant: { id: string; businessName: string; restaurantDisplayId: string | null };
+}
+
+export const getProfile = () => backendApi<AccountProfile>("/account/profile");
+
+export const updateProfile = (input: { name: string; phone?: string | null; bio?: string | null; country?: string | null; jobTitle?: string | null }) =>
+  backendApi<AccountProfile>("/account/profile", { method: "PATCH", body: JSON.stringify(input) });
+
+export const uploadAvatar = (file: Blob, name = "avatar.jpg") => {
+  const form = new FormData();
+  form.append("file", file, name);
+  return backendApiUpload<{ avatarUrl: string }>("/account/profile/avatar", form);
+};
+
+export const removeAvatar = () => backendApi<{ avatarUrl: null }>("/account/profile/avatar", { method: "DELETE" });
+
+export const summarizeBio = (text: string) =>
+  backendApi<{ summary: string }>("/account/profile/summarize-bio", { method: "POST", body: JSON.stringify({ text }) });
+
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  backendApi<void>("/account/password", { method: "POST", body: JSON.stringify({ currentPassword, newPassword }) });
+
+export const logout = () => backendApi<void>("/auth/logout", { method: "POST" }).catch(() => undefined);
+
+export const aiDescribeMenuItem = (name: string, notes: string) =>
+  backendApi<{ description: string }>("/ai/menu/describe", { method: "POST", body: JSON.stringify({ name, notes }) });
+
+export interface Insight {
+  tone: "opportunity" | "risk" | "info";
+  title: string;
+  body: string;
+}
+export interface StatusItem {
+  label: string;
+  value: string;
+  tone: "ok" | "attention";
+}
+export interface ActivityItem {
+  kind: "order" | "kitchen" | "reservation";
+  text: string;
+  meta: string;
+}
+
+export const getInsights = (outletId: string) =>
+  backendApi<{ insights: Insight[]; configured: boolean; error?: boolean; status: StatusItem[]; activity: ActivityItem[] }>(
+    `/outlets/${outletId}/insights`,
+  );
+
+export const updateTableSession = (
+  outletId: string,
+  sessionId: string,
+  input: { guestCount?: number; notes?: string; billState?: TableSession["billState"] },
+) => backendApi<TableSession>(`/outlets/${outletId}/sessions/${sessionId}`, { method: "PATCH", body: JSON.stringify(input) });

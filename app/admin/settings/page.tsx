@@ -1,14 +1,13 @@
 "use client";
 
-// A two-column grid of Card/SectionHeader/SettingRow sections under one header with
-// Discard/Save, not a side-tab nav. Business Profile is real —
-// restaurant_cafe_management_os.business_profile on local Postgres, via withTenant()/RLS (see
-// AGENTS.md "Per-product schema + RLS"). Notifications is still mock state (no backend yet).
+// Settings: business profile (the restaurant brand on Tenant + this outlet's identity, address,
+// tax IDs, hours and logo), voice announcements, plan and account — all read/written through the
+// one backend (rms-server) via orycms/lib/pos-api.ts.
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowUpRight, Bell, Building2, FileCheck2, KeyRound, LogOut, Mail, Megaphone, ShieldCheck, Sparkles, Volume2 } from "lucide-react";
+import { ArrowUpRight, Building2, FileCheck2, KeyRound, LogOut, Mail, Megaphone, ShieldCheck, Sparkles, Volume2 } from "lucide-react";
 import { AppShell } from "@/components/dashboard/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +21,20 @@ import { useOryCMSSession, hasOryCMSClientPermission } from "@/hooks";
 import { BUSINESS_TYPES, CURRENCIES, TIMEZONES, type BusinessProfileWithLogo, type BusinessType } from "@/lib/business-profile-types";
 import { DEFAULT_VOICE_SETTINGS, type VoiceAnnouncementSettings } from "@/lib/voice-settings-types";
 import { buildAnnouncementText, isVoiceSupported, pickVoice, speak } from "@/lib/voice-announcer";
+import {
+  getTenant,
+  getVoiceSettings,
+  listOutlets,
+  logout,
+  removeOutletLogo,
+  updateOutlet,
+  updateTenant,
+  updateVoiceSettings,
+  uploadOutletLogo,
+  announceBrandUpdated,
+  type Outlet,
+  type TenantInfo,
+} from "@/lib/pos-api";
 
 const CATALOG_APP_URL = process.env.NEXT_PUBLIC_CATALOG_APP_URL ?? "https://catalog.orynticlabs.com";
 
@@ -68,14 +81,6 @@ function SettingRow({ title, description, control }: { title: string; descriptio
 }
 
 export default function SettingsPage() {
-  const [orderAlerts, setOrderAlerts] = useState(true);
-  const [lowStock, setLowStock] = useState(true);
-  const [productUpdates, setProductUpdates] = useState(false);
-
-  const handleSaveNotifications = () => {
-    toast.success("Notification preferences saved", { description: "Demo only — this part isn't wired to a backend yet." });
-  };
-
   return (
     <AppShell section="Settings">
       <div className="mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8">
@@ -84,7 +89,7 @@ export default function SettingsPage() {
             <div className="text-[12px] text-muted-foreground">System</div>
             <h1 className="mt-1 text-[26px] font-semibold tracking-tight">Settings</h1>
             <p className="mt-1 text-[13.5px] text-muted-foreground">
-              Manage your outlet profile, notifications, plan and account.
+              Manage your business profile, order announcements, plan and account.
             </p>
           </div>
         </div>
@@ -92,34 +97,6 @@ export default function SettingsPage() {
         <div className="grid gap-5 xl:grid-cols-[1.8fr_1fr]">
           <div className="space-y-5">
             <BusinessProfileCard />
-
-            <Card className="p-5">
-              <SectionHeader
-                icon={Bell}
-                title="Notifications"
-                description="Control which operational events reach you, and where."
-              />
-              <div className="mt-5">
-                <SettingRow
-                  title="New order alerts"
-                  description="Sound + desktop notification when a new order comes in."
-                  control={<Switch checked={orderAlerts} onCheckedChange={setOrderAlerts} />}
-                />
-                <SettingRow
-                  title="Low-stock alerts"
-                  description="Notify when an ingredient drops below its minimum stock level."
-                  control={<Switch checked={lowStock} onCheckedChange={setLowStock} />}
-                />
-                <SettingRow
-                  title="Product updates"
-                  description="Occasional email about new product features and themes."
-                  control={<Switch checked={productUpdates} onCheckedChange={setProductUpdates} />}
-                />
-              </div>
-              <div className="mt-5 flex justify-end border-t border-border pt-4">
-                <Button onClick={handleSaveNotifications}>Save notification preferences</Button>
-              </div>
-            </Card>
 
             <VoiceAnnouncementsCard />
           </div>
@@ -205,8 +182,31 @@ function editableSlice({
   return rest;
 }
 
+function toProfile(outlet: Outlet, tenant: TenantInfo): BusinessProfileWithLogo {
+  return {
+    restaurantId: tenant.displayId ?? "",
+    businessName: tenant.businessName,
+    legalBusinessName: outlet.legalBusinessName ?? "",
+    phone: outlet.phone ?? "",
+    businessEmail: outlet.businessEmail,
+    website: outlet.website,
+    address: outlet.address,
+    city: outlet.city ?? "",
+    state: outlet.state ?? "",
+    pincode: outlet.pincode ?? "",
+    gstin: outlet.gstin,
+    fssaiNumber: outlet.fssaiNumber,
+    pan: outlet.pan,
+    businessType: (outlet.businessType as BusinessType | null) ?? null,
+    currency: outlet.currency,
+    timezone: outlet.timezone,
+    businessHours: outlet.businessHours ?? "",
+    businessLogo: outlet.businessLogoUrl,
+  };
+}
+
 function BusinessProfileCard() {
-  const { permissions } = useOryCMSSession();
+  const { permissions, refresh } = useOryCMSSession();
   // Owner and Administrator today (orycms/lib/permissions.ts) — matches what PUT /api/business-profile
   // and POST/DELETE /api/business-profile/logo actually enforce server-side; every other role still
   // sees this card (business name/logo are shown elsewhere, e.g. receipts) but can't edit it.
@@ -219,6 +219,7 @@ function BusinessProfileCard() {
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [outletId, setOutletId] = useState<string | null>(null);
 
   const handleLogoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -227,15 +228,13 @@ function BusinessProfileCard() {
     if (file.size > 5 * 1024 * 1024) return toast.error("Logo must be 5MB or smaller.");
     if (!["image/jpeg", "image/png", "image/webp", "image/svg+xml"].includes(file.type)) return toast.error("Please choose a JPG, PNG, WEBP or SVG image.");
 
+    if (!outletId) return;
     setUploadingLogo(true);
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch("/api/business-profile/logo", { method: "POST", body: form });
-      const body = (await res.json().catch(() => null)) as { success?: boolean; data?: { businessLogo: string }; error?: { message: string } } | null;
-      if (!res.ok || !body?.success || !body.data) throw new Error(body?.error?.message ?? "Couldn't upload that logo.");
-      setProfile((p) => ({ ...p, businessLogo: body.data!.businessLogo }));
-      setSaved((p) => ({ ...p, businessLogo: body.data!.businessLogo }));
+      const updated = await uploadOutletLogo(outletId, file);
+      setProfile((p) => ({ ...p, businessLogo: updated.businessLogoUrl }));
+      setSaved((p) => ({ ...p, businessLogo: updated.businessLogoUrl }));
+      announceBrandUpdated();
       toast.success("Business logo updated");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't upload that logo.");
@@ -245,13 +244,13 @@ function BusinessProfileCard() {
   };
 
   const handleRemoveLogo = async () => {
+    if (!outletId) return;
     setUploadingLogo(true);
     try {
-      const res = await fetch("/api/business-profile/logo", { method: "DELETE" });
-      const body = (await res.json().catch(() => null)) as { success?: boolean; error?: { message: string } } | null;
-      if (!res.ok || !body?.success) throw new Error(body?.error?.message ?? "Couldn't remove that logo.");
+      await removeOutletLogo(outletId);
       setProfile((p) => ({ ...p, businessLogo: null }));
       setSaved((p) => ({ ...p, businessLogo: null }));
+      announceBrandUpdated();
       toast.success("Business logo removed");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't remove that logo.");
@@ -262,12 +261,14 @@ function BusinessProfileCard() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/business-profile")
-      .then((res) => res.json())
-      .then((body: { success?: boolean; data?: { profile: BusinessProfileWithLogo } }) => {
-        if (cancelled || !body?.success || !body.data) return;
-        setProfile(body.data.profile);
-        setSaved(body.data.profile);
+    Promise.all([listOutlets(), getTenant()])
+      .then(([outlets, tenant]) => {
+        const outlet = outlets.find((o) => o.isDefault) ?? outlets[0];
+        if (cancelled || !outlet) return;
+        setOutletId(outlet.id);
+        const loaded = toProfile(outlet, tenant);
+        setProfile(loaded);
+        setSaved(loaded);
       })
       .catch(() => {
         if (!cancelled) setError("Couldn't load your business profile.");
@@ -291,17 +292,31 @@ function BusinessProfileCard() {
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch("/api/business-profile", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(editableSlice(profile)),
+      if (!outletId) throw new Error("No outlet found for this restaurant.");
+      const p = profile;
+      const tenant = p.businessName !== saved.businessName ? await updateTenant(p.businessName) : await getTenant();
+      const outlet = await updateOutlet(outletId, {
+        legalBusinessName: p.legalBusinessName ?? "",
+        phone: p.phone ?? "",
+        businessEmail: p.businessEmail ?? "",
+        website: p.website ?? "",
+        address: p.address ?? "",
+        city: p.city ?? "",
+        state: p.state ?? "",
+        pincode: p.pincode ?? "",
+        gstin: p.gstin ?? "",
+        fssaiNumber: p.fssaiNumber ?? "",
+        pan: p.pan ?? "",
+        businessType: p.businessType ?? "",
+        currency: p.currency,
+        timezone: p.timezone,
+        businessHours: p.businessHours ?? "",
       });
-      const body = (await res.json().catch(() => null)) as { success?: boolean; data?: { profile: BusinessProfileWithLogo }; error?: { message: string } } | null;
-      if (!res.ok || !body?.success || !body.data) {
-        throw new Error(body?.error?.message ?? "Couldn't save your business profile.");
-      }
-      setProfile(body.data.profile);
-      setSaved(body.data.profile);
+      const next = toProfile(outlet, tenant);
+      setProfile(next);
+      setSaved(next);
+      void refresh();
+      announceBrandUpdated();
       toast.success("Business profile saved");
     } catch (err) {
       const message = err instanceof Error ? err.message : "Couldn't save your business profile.";
@@ -501,7 +516,7 @@ function AccountCard() {
 
   const handleSignOut = async () => {
     setSigningOut(true);
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    await logout();
     router.push("/admin/login");
   };
 
@@ -572,13 +587,10 @@ function VoiceAnnouncementsCard() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/settings/voice-announcements", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((body: { success?: boolean; data?: { settings: VoiceAnnouncementSettings } }) => {
-        if (body?.success && body.data?.settings) {
-          setSettings(body.data.settings);
-          setSaved(body.data.settings);
-        }
+    getVoiceSettings()
+      .then((loaded) => {
+        setSettings(loaded);
+        setSaved(loaded);
       })
       .catch(() => toast.error("Couldn't load voice announcement settings."))
       .finally(() => setLoading(false));
@@ -591,15 +603,9 @@ function VoiceAnnouncementsCard() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const res = await fetch("/api/settings/voice-announcements", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
-      });
-      const body = (await res.json().catch(() => null)) as { success?: boolean; data?: { settings: VoiceAnnouncementSettings }; error?: { message: string } } | null;
-      if (!res.ok || !body?.success) throw new Error(body?.error?.message ?? "Couldn't save voice settings.");
-      setSaved(body.data!.settings);
-      setSettings(body.data!.settings);
+      const next = await updateVoiceSettings(settings);
+      setSaved(next);
+      setSettings(next);
       toast.success("Voice announcement settings saved");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't save voice settings.");

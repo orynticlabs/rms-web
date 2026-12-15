@@ -1,201 +1,272 @@
 "use client";
 
-// Staff — frontend-only demo UI, no backend/DB yet.
+// Staff management against restaurant-cafe-backend's new Staff module — built on the real
+// User/Role/Permission/UserOutletRole RBAC tables that already existed in rms-server's shared
+// auth database (seeded via scripts/seed-permissions.mjs) but had no invite/assign UI or
+// controller until now — see AGENTS.md's migration checklist "List 2".
+//
+// The old schema's real equivalent is /admin/roles (NOT the mock /admin/staff — that one is
+// frontend-only demo data, no backend). This screen is genuinely more capable than either: real
+// granular per-permission roles instead of a flat unenforced role string, and removal is blocked
+// if it would leave an outlet with no Owner at all.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Mail, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import { Mail, Plus, Shield, Trash2, Users, Utensils } from "lucide-react";
 import { AppShell } from "@/components/dashboard/AppShell";
 import { PageHeader } from "@/components/dashboard/PageHeader";
+import { EmptyState } from "@/components/dashboard/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
-
-type Role = "Manager" | "Cashier" | "Kitchen Staff" | "Waiter";
-interface Employee {
-  id: string;
-  name: string;
-  role: Role;
-  phone: string;
-  email: string;
-  status: "active" | "on leave";
-  joined: string;
-}
-
-const ROLES: Role[] = ["Manager", "Cashier", "Kitchen Staff", "Waiter"];
-
-const EMPLOYEES: Employee[] = [
-  { id: "e1", name: "Deepak Kumar", role: "Manager", phone: "+91 90000 11111", email: "deepak@gardenbistro.in", status: "active", joined: "2025-03-12" },
-  { id: "e2", name: "Sunita Yadav", role: "Cashier", phone: "+91 90000 22222", email: "sunita@gardenbistro.in", status: "active", joined: "2025-06-01" },
-  { id: "e3", name: "Mohammed Irfan", role: "Kitchen Staff", phone: "+91 90000 33333", email: "irfan@gardenbistro.in", status: "active", joined: "2024-11-20" },
-  { id: "e4", name: "Lakshmi Devi", role: "Kitchen Staff", phone: "+91 90000 44444", email: "lakshmi@gardenbistro.in", status: "on leave", joined: "2025-01-15" },
-  { id: "e5", name: "Arjun Mehta", role: "Waiter", phone: "+91 90000 55555", email: "arjun@gardenbistro.in", status: "active", joined: "2026-02-10" },
-  { id: "e6", name: "Fatima Sheikh", role: "Waiter", phone: "+91 90000 66666", email: "fatima@gardenbistro.in", status: "active", joined: "2026-05-22" },
-];
-
-const EMPTY: Omit<Employee, "id" | "joined"> = { name: "", role: "Waiter", phone: "", email: "", status: "active" };
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  listOutlets,
+  listStaff,
+  listRoles,
+  inviteStaff,
+  updateStaffRole,
+  removeStaff,
+  type Outlet,
+  type StaffMember,
+  type Role,
+} from "@/lib/pos-api";
 
 export default function StaffPage() {
-  const [employees, setEmployees] = useState(EMPLOYEES);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<Employee | null>(null);
-  const [form, setForm] = useState(EMPTY);
+  const [outlet, setOutlet] = useState<Outlet | null>(null);
+  const [staff, setStaff] = useState<StaffMember[] | null>(null);
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [inviting, setInviting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const openAdd = () => {
-    setEditing(null);
-    setForm(EMPTY);
-    setDialogOpen(true);
-  };
-  const openEdit = (e: Employee) => {
-    setEditing(e);
-    setForm({ name: e.name, role: e.role, phone: e.phone, email: e.email, status: e.status });
-    setDialogOpen(true);
+  const load = (outletId: string) => {
+    void listStaff(outletId).then(setStaff, (err) => toast.error(err instanceof Error ? err.message : "Couldn't load staff."));
   };
 
-  const save = () => {
-    if (!form.name.trim() || !form.phone.trim()) {
-      toast.error("Name and phone are required.");
-      return;
+  useEffect(() => {
+    void (async () => {
+      try {
+        const outlets = await listOutlets();
+        if (outlets.length === 0) {
+          setError("No outlets found for this tenant yet.");
+          return;
+        }
+        const current = outlets.find((o) => o.isDefault) ?? outlets[0];
+        setOutlet(current);
+        load(current.id);
+        listRoles().then(setRoles, () => {});
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Couldn't connect to the backend. Sign out and back in, then try again.");
+      }
+    })();
+  }, []);
+
+  const handleRoleChange = async (member: StaffMember, roleId: string) => {
+    if (!outlet) return;
+    try {
+      const updated = await updateStaffRole(outlet.id, member.userId, roleId);
+      setStaff((prev) => (prev ?? []).map((m) => (m.userId === member.userId ? updated : m)));
+      toast.success(`${member.user.name}'s role updated`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't update role.");
     }
-    if (editing) {
-      setEmployees((prev) => prev.map((e) => (e.id === editing.id ? { ...e, ...form } : e)));
-      toast.success("Staff member updated");
-    } else {
-      setEmployees((prev) => [...prev, { id: `e${Date.now()}`, joined: new Date().toISOString().slice(0, 10), ...form }]);
-      toast.success("Staff member added");
-    }
-    setDialogOpen(false);
   };
 
-  const remove = (e: Employee) => {
-    if (!confirm(`Remove ${e.name} from staff?`)) return;
-    setEmployees((prev) => prev.filter((x) => x.id !== e.id));
-    toast.success("Staff member removed");
+  const handleRemove = async (member: StaffMember) => {
+    if (!outlet) return;
+    if (!confirm(`Remove ${member.user.name} from this outlet?`)) return;
+    try {
+      await removeStaff(outlet.id, member.userId);
+      setStaff((prev) => (prev ?? []).filter((m) => m.userId !== member.userId));
+      toast.success(`${member.user.name} removed`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't remove this person.");
+    }
   };
+
+  if (error) {
+    return (
+      <AppShell section="Staff">
+        <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
+          <div className="grid h-11 w-11 place-items-center rounded-xl border border-border bg-surface">
+            <Utensils className="h-5 w-5 text-muted-foreground" />
+          </div>
+          <p className="mt-2 text-[13.5px] font-medium">{error}</p>
+          <p className="max-w-sm text-[12.5px] text-muted-foreground">Make sure the backend is running and that you&apos;re signed in.</p>
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell section="Staff">
-      <div className="mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8">
+      <div className="mx-auto max-w-[1100px] space-y-6 p-6 lg:p-8">
         <PageHeader
           eyebrow="Team"
           title="Staff"
-          description={`${employees.filter((e) => e.status === "active").length} active of ${employees.length} team members.`}
-          actions={[{ label: "Add staff", icon: Plus, variant: "primary", onClick: openAdd }]}
+          description="Who has access to this outlet, and what role they hold."
+          actions={[{ label: "Invite staff", icon: Plus, variant: "primary", onClick: () => setInviting(true) }]}
         />
 
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-          <table className="w-full min-w-[680px] text-[13px]">
-            <thead className="border-b border-border bg-surface-muted/50 text-[11px] text-muted-foreground">
-              <tr>
-                <th className="h-9 px-4 text-left font-medium">Name</th>
-                <th className="h-9 px-3 text-left font-medium">Role</th>
-                <th className="h-9 px-3 text-left font-medium">Contact</th>
-                <th className="h-9 px-3 text-left font-medium">Status</th>
-                <th className="h-9 px-3 text-left font-medium">Joined</th>
-                <th className="h-9 px-4 text-right font-medium" />
-              </tr>
-            </thead>
-            <tbody>
-              {employees.map((e) => (
-                <tr key={e.id} className="border-b border-border last:border-0 hover:bg-accent/40">
-                  <td className="px-4 py-2.5 font-medium">{e.name}</td>
-                  <td className="px-3 py-2.5">
-                    <span className="rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[11px]">{e.role}</span>
-                  </td>
-                  <td className="px-3 py-2.5 text-muted-foreground">
-                    <div className="flex items-center gap-1 text-[11.5px]">
-                      <Phone className="h-3 w-3" /> {e.phone}
+        {!staff ? (
+          <div className="h-48 animate-pulse rounded-xl border border-border bg-surface-muted" />
+        ) : staff.length === 0 ? (
+          <EmptyState title="No staff yet" detail="Invite your first team member to get started." />
+        ) : (
+          <div className="overflow-hidden rounded-xl border border-border bg-surface">
+            {staff.map((m) => (
+              <div key={m.userId} className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 last:border-0">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-border bg-surface-muted">
+                    <Users className="h-4 w-4 text-muted-foreground" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="truncate text-[13.5px] font-semibold">{m.user.name}</div>
+                    <div className="flex items-center gap-1 truncate text-[11.5px] text-muted-foreground">
+                      <Mail className="h-3 w-3" />
+                      {m.user.email}
                     </div>
-                    <div className="flex items-center gap-1 text-[11px]">
-                      <Mail className="h-3 w-3" /> {e.email}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <span className={cn("inline-flex items-center gap-1.5 text-[12px]", e.status === "active" ? "text-emerald-600" : "text-amber-600")}>
-                      <span className={cn("h-1.5 w-1.5 rounded-full", e.status === "active" ? "bg-emerald-500" : "bg-amber-500")} />
-                      {e.status === "active" ? "Active" : "On leave"}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2.5 text-muted-foreground">{new Date(e.joined).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</td>
-                  <td className="px-4 py-2.5">
-                    <div className="flex items-center justify-end gap-1">
-                      <button onClick={() => openEdit(e)} className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-surface-muted hover:text-foreground">
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button onClick={() => remove(e)} className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={m.roleId}
+                    onChange={(e) => handleRoleChange(m, e.target.value)}
+                    className="h-8 rounded-md border border-border bg-surface px-2 text-[12px]"
+                  >
+                    {roles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                  <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => handleRemove(m)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="rounded-xl border border-border bg-surface p-4">
+          <div className="flex items-center gap-1.5 text-[13px] font-semibold">
+            <Shield className="h-3.5 w-3.5" />
+            Roles & permissions
+          </div>
+          <div className="mt-3 space-y-2">
+            {roles.map((r) => (
+              <div key={r.id} className="rounded-lg border border-border p-2.5">
+                <div className="text-[12.5px] font-semibold">{r.name}</div>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {r.permissions.length === 0 ? (
+                    <span className="text-[11px] text-muted-foreground">No gated permissions — every everyday action is open.</span>
+                  ) : (
+                    r.permissions.map((p) => (
+                      <span key={p.permission.key} className="rounded-full bg-surface-muted px-2 py-0.5 text-[10.5px] text-muted-foreground">
+                        {p.permission.key}
+                      </span>
+                    ))
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle>{editing ? "Edit staff member" : "Add staff member"}</DialogTitle>
-            <DialogDescription>Role controls what they can see and do — see Roles & Access.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label>Full name</Label>
-              <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="e.g. Arjun Mehta" />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Role</Label>
-                <Select value={form.role} onValueChange={(v) => setForm((f) => ({ ...f, role: v as Role }))}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ROLES.map((r) => (
-                      <SelectItem key={r} value={r}>
-                        {r}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Status</Label>
-                <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v as Employee["status"] }))}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="on leave">On leave</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Phone</Label>
-                <Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="+91 90000 00000" />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Email</Label>
-                <Input value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="name@business.in" />
-              </div>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={save}>Save</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {outlet && inviting && (
+        <InviteStaffDialog
+          outletId={outlet.id}
+          roles={roles}
+          onClose={() => setInviting(false)}
+          onInvited={(m) => {
+            setStaff((prev) => [...(prev ?? []), m]);
+            setInviting(false);
+          }}
+        />
+      )}
     </AppShell>
+  );
+}
+
+function InviteStaffDialog({
+  outletId,
+  roles,
+  onClose,
+  onInvited,
+}: {
+  outletId: string;
+  roles: Role[];
+  onClose: () => void;
+  onInvited: (m: StaffMember) => void;
+}) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [roleId, setRoleId] = useState(roles[0]?.id ?? "");
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async () => {
+    if (!name.trim() || !email.trim() || !roleId) {
+      toast.error("Name, email, and role are required.");
+      return;
+    }
+    if (password.length < 8) {
+      toast.error("Password must be at least 8 characters.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const member = await inviteStaff(outletId, { name, email, password, roleId });
+      onInvited(member);
+      toast.success(`${member.user.name} added`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't invite this person.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-[420px]">
+        <DialogHeader>
+          <DialogTitle>Invite staff</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label>Name</Label>
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Email</Label>
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@restaurant.com" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Temporary password</Label>
+            <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Role</Label>
+            <select value={roleId} onChange={(e) => setRoleId(e.target.value)} className="h-9 w-full rounded-md border border-border bg-surface px-2 text-[13px]">
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={handleSave} disabled={saving}>
+            {saving ? "Inviting…" : "Invite"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

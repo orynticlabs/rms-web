@@ -28,9 +28,7 @@ import {
 import { cn, formatCompactCurrency, formatCurrency } from "@/lib/utils";
 import { useOryCMSSession, useVoiceAnnouncer } from "@/hooks";
 import { toast } from "sonner";
-import { api } from "@/lib/client-api";
-import type { RestaurantOverview } from "@/lib/analytics";
-import type { Order, OrderStatus } from "@/lib/orders";
+import { getOverview, listOrders, listOutlets, type Order, type OrderStatus, type RestaurantOverview } from "@/lib/pos-api";
 import type { AnnounceableOrder } from "@/lib/voice-announcer";
 
 /* ---------- primitives (same as OryCMS overview) ---------- */
@@ -155,7 +153,7 @@ function Hero({ data, onRefresh, loading }: { data: RestaurantOverview; onRefres
           Refresh
         </button>
         <Link
-          href="/admin/orders"
+          href="/admin/order-queue"
           className="h-9 px-3 rounded-lg bg-foreground text-background text-[12.5px] font-medium hover:opacity-90 transition-opacity inline-flex items-center gap-1.5"
         >
           <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
@@ -168,9 +166,9 @@ function Hero({ data, onRefresh, loading }: { data: RestaurantOverview; onRefres
 
 function ExecMetrics({ data }: { data: RestaurantOverview }) {
   const metrics = [
-    { label: "Today's Sales", value: formatCurrency(data.today.sales), delta: data.today.salesDelta, foot: `${data.today.orders} orders · vs yesterday this time`, href: "/admin/reports" },
-    { label: "Avg. Order Value", value: formatCurrency(data.today.aov), delta: data.today.aovDelta, foot: "Across dine-in & takeaway", href: "/admin/reports" },
-    { label: "Dine-in Orders", value: String(data.today.dineIn), delta: data.today.dineInDelta, foot: data.tables.total ? `Table turnover ${data.tables.turnover}x` : "Add tables to track turnover", href: "/admin/tables" },
+    { label: "Today's Sales", value: formatCurrency(data.today.sales), delta: data.today.salesDelta, foot: `${data.today.orders} orders · vs yesterday this time`, href: "/admin/insights" },
+    { label: "Avg. Order Value", value: formatCurrency(data.today.aov), delta: data.today.aovDelta, foot: "Across dine-in & takeaway", href: "/admin/insights" },
+    { label: "Dine-in Orders", value: String(data.today.dineIn), delta: data.today.dineInDelta, foot: data.tables.total ? `Table turnover ${data.tables.turnover}x` : "Add tables to track turnover", href: "/admin/floor" },
     {
       label: "Reservations Today",
       value: String(data.today.reservations),
@@ -297,7 +295,7 @@ function KitchenQueue({ data }: { data: RestaurantOverview }) {
             {data.kitchen.avgPrepMinutes !== null ? `Avg. prep time ${data.kitchen.avgPrepMinutes} min today` : "No tickets finished yet today"}
           </div>
         </div>
-        <Link href="/admin/kitchen" className="text-[11.5px] text-muted-foreground hover:text-foreground">
+        <Link href="/admin/kds" className="text-[11.5px] text-muted-foreground hover:text-foreground">
           KDS →
         </Link>
       </div>
@@ -327,7 +325,7 @@ function TopItems({ data }: { data: RestaurantOverview }) {
     <Card className="p-5">
       <div className="flex items-center justify-between">
         <div className="text-[13.5px] font-semibold">Top Selling Items</div>
-        <Link href="/admin/menu" className="text-[11.5px] text-muted-foreground hover:text-foreground">
+        <Link href="/admin/catalog" className="text-[11.5px] text-muted-foreground hover:text-foreground">
           Menu →
         </Link>
       </div>
@@ -368,7 +366,7 @@ function TablesAndStock({ data }: { data: RestaurantOverview }) {
         </div>
         {data.tables.total === 0 && (
           <p className="mt-2 text-[12px] text-muted-foreground">
-            No tables yet. <Link href="/admin/tables" className="font-medium text-foreground underline underline-offset-2">Add your tables</Link> to see live occupancy.
+            No tables yet. <Link href="/admin/floor" className="font-medium text-foreground underline underline-offset-2">Add your tables</Link> to see live occupancy.
           </p>
         )}
         <div className="mt-3 grid grid-cols-6 gap-1.5">
@@ -393,7 +391,7 @@ function TablesAndStock({ data }: { data: RestaurantOverview }) {
       <Card className="p-5">
         <div className="flex items-center justify-between">
           <div className="text-[13.5px] font-semibold">Low Stock</div>
-          <Link href="/admin/inventory" className="text-[11.5px] text-muted-foreground hover:text-foreground">
+          <Link href="/admin/stock" className="text-[11.5px] text-muted-foreground hover:text-foreground">
             Inventory →
           </Link>
         </div>
@@ -415,12 +413,12 @@ function TablesAndStock({ data }: { data: RestaurantOverview }) {
 
 function QuickActions() {
   const actions = [
-    { icon: ShoppingBag, label: "New Order", href: "/admin/orders" },
+    { icon: ShoppingBag, label: "New Order", href: "/admin/pos" },
     { icon: CalendarCheck, label: "Reservation", href: "/admin/reservations" },
-    { icon: ChefHat, label: "Kitchen", href: "/admin/kitchen" },
-    { icon: Boxes, label: "Stock In", href: "/admin/inventory" },
-    { icon: Armchair, label: "Floor Plan", href: "/admin/tables" },
-    { icon: Utensils, label: "Edit Menu", href: "/admin/menu" },
+    { icon: ChefHat, label: "Kitchen", href: "/admin/kds" },
+    { icon: Boxes, label: "Stock In", href: "/admin/stock" },
+    { icon: Armchair, label: "Floor Plan", href: "/admin/floor" },
+    { icon: Utensils, label: "Edit Menu", href: "/admin/catalog" },
   ];
   return (
     <Card className="p-5">
@@ -460,7 +458,7 @@ function RecentOrdersTable({ data }: { data: RestaurantOverview }) {
         <div className="flex items-center gap-2">
           <Segmented options={["All", "Dine-in", "Takeaway"]} value={filter} onChange={setFilter} />
           <Link
-            href="/admin/orders"
+            href="/admin/order-queue"
             className="h-8 px-3 rounded-md border border-border bg-surface text-[12px] font-medium hover:border-border-strong transition-colors inline-flex items-center gap-1"
           >
             Orders →
@@ -512,20 +510,31 @@ function RecentOrdersTable({ data }: { data: RestaurantOverview }) {
 
 const toAnnounceable = (o: Order): AnnounceableOrder => ({
   shortId: o.id.slice(0, 6).toUpperCase(),
-  tableLabel: o.tableLabel,
-  orderType: o.orderType,
-  items: o.items.map((i) => ({ name: i.name, quantity: i.quantity })),
+  tableLabel: null,
+  orderType: o.orderType === "dine_in" ? "dine-in" : "takeaway",
+  items: o.items.filter((i) => i.status !== "voided").map((i) => ({ name: i.productName, quantity: i.quantity })),
 });
 
 /* ---------- root ---------- */
 export function Dashboard() {
   const [data, setData] = useState<RestaurantOverview | null>(null);
   const [loading, setLoading] = useState(true);
+  const outletIdRef = useRef<string | null>(null);
+
+  // The default outlet (or first) — the Overview always describes one physical location.
+  const resolveOutlet = async () => {
+    if (!outletIdRef.current) {
+      const outlets = await listOutlets();
+      outletIdRef.current = (outlets.find((o) => o.isDefault) ?? outlets[0])?.id ?? null;
+    }
+    if (!outletIdRef.current) throw new Error("No outlet found for this restaurant.");
+    return outletIdRef.current;
+  };
 
   const refresh = async (quiet = false) => {
     setLoading(true);
     try {
-      setData(await api<RestaurantOverview>("/api/overview"));
+      setData(await getOverview(await resolveOutlet()));
     } catch (err) {
       if (!quiet) toast.error(err instanceof Error ? err.message : "Couldn't load the overview.");
     } finally {
@@ -533,7 +542,7 @@ export function Dashboard() {
     }
   };
 
-  // Live figures from GET /api/overview (orycms/lib/analytics.ts); refreshed every 30s.
+  // Live figures from the backend's GET /outlets/:id/overview; refreshed every 30s.
   useEffect(() => {
     void refresh();
     const interval = setInterval(() => void refresh(true), 30_000);
@@ -544,25 +553,25 @@ export function Dashboard() {
   // voice announcer as Orders/Kitchen/POS (orycms/hooks/use-voice-announcer.ts) — without this,
   // a new order placed from the storefront/QR menu stays completely silent on this page even with
   // announcements enabled, since the hook simply wasn't mounted here before. Its own 8s poll of
-  // /api/orders, independent of the 30s overview refresh above, matches Orders page's cadence.
+  // the outlet's orders, independent of the 30s overview refresh above, matches Orders page's cadence.
   const { announceNewOrder, announceCancellation } = useVoiceAnnouncer();
   const prevOrderStatusById = useRef<Map<string, OrderStatus> | null>(null);
   useEffect(() => {
     const pollOrders = async () => {
       let orders: Order[];
       try {
-        orders = (await api<{ orders: Order[] }>("/api/orders")).orders;
+        orders = await listOrders(await resolveOutlet());
       } catch {
         return;
       }
       const prev = prevOrderStatusById.current;
       if (prev) {
-        const newlyPlaced = orders.filter((o) => o.status === "new" && !prev.has(o.id));
+        const newlyPlaced = orders.filter((o) => o.status === "placed" && !prev.has(o.id));
         const newlyCancelled = orders.filter((o) => o.status === "cancelled" && prev.get(o.id) && prev.get(o.id) !== "cancelled");
         newlyPlaced.forEach((o) => announceNewOrder(toAnnounceable(o), "storefront"));
         newlyCancelled.forEach((o) => announceCancellation(toAnnounceable(o), "storefront"));
       }
-      prevOrderStatusById.current = new Map(orders.map((o) => [o.id, o.status]));
+      prevOrderStatusById.current = new Map(orders.map((o) => [o.id, o.status as OrderStatus]));
     };
     void pollOrders();
     const interval = setInterval(() => void pollOrders(), 8_000);

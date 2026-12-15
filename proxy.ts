@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-// Must match SESSION_COOKIE in orycms/lib/session.ts. Not imported from there directly: this
-// file runs on the edge runtime, and session.ts pulls in orycms/lib/db.ts (`pg`), which isn't
+// Must match SESSION_COOKIE in rms-server/src/auth/session.service.ts — the one backend sets it
+// on this origin through the /api/backend proxy. Kept a plain constant (no imports) so it stays
 // edge-compatible.
 const SESSION_COOKIE = "restro_session";
 
@@ -24,7 +24,7 @@ function isAssetOrApiPath(pathname: string): boolean {
 
 // Cheap, edge-safe check: cookie presence only (no DB call). This blocks the obvious case of an
 // unauthenticated visit to /admin/*. The real validity check (not expired/revoked) happens
-// server-side via /api/auth/me, which the session provider calls on every page and redirects on
+// server-side via /api/backend/auth/me, which the session provider calls on every page and redirects on
 // if it fails — see orycms/hooks/use-orycms-session.tsx.
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

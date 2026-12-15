@@ -27,6 +27,7 @@ import {
   listOutlets,
   listTickets,
   updateTicketStatus,
+  updateOrderStatus,
   listStations,
   createStation,
   updateStation,
@@ -115,22 +116,28 @@ export default function KdsPage() {
     setTickets((prev) => (prev ?? []).map((t) => (t.id === ticket.id ? { ...t, status: next } : t)));
     try {
       await updateTicketStatus(outlet.id, ticket.id, next);
-      if (next === "ready") setTickets((prev) => (prev ?? []).filter((t) => t.id !== ticket.id || next !== "ready"));
     } catch {
       toast.error(`Couldn't update KOT #${kot(ticket.id)}.`);
       void load(outlet.id, true);
     }
   };
 
-  // "Served" on the Ready lane has nowhere further to go in this backend yet (no "served"/
-  // "completed" KitchenTicketStatus value exists) — it just drops the ticket from view locally,
-  // the ticket's own status stays "ready" server-side. A real "served" state is a backend change,
-  // out of scope for this first pass.
-  const [servedIds, setServedIds] = useState<Set<string>>(new Set());
+  // "Served" on the Ready lane marks the ORDER served in the backend — served orders leave the
+  // kitchen display for every screen, and Orders/the waiter view see the same state.
   const [stationsOpen, setStationsOpen] = useState(false);
-  const markServed = (ticket: KitchenTicket) => setServedIds((prev) => new Set(prev).add(ticket.id));
+  const markServed = async (ticket: KitchenTicket) => {
+    if (!outlet) return;
+    setTickets((prev) => (prev ?? []).filter((t) => t.orderId !== ticket.orderId));
+    try {
+      await updateOrderStatus(outlet.id, ticket.orderId, "served");
+      toast.success(`KOT #${kot(ticket.id)} served`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : `Couldn't mark KOT #${kot(ticket.id)} served.`);
+      void load(outlet.id, true);
+    }
+  };
 
-  const visibleTickets = (tickets ?? []).filter((t) => !servedIds.has(t.id));
+  const visibleTickets = tickets ?? [];
   const late = visibleTickets.filter((t) => t.status !== "ready" && minutesSince(t.createdAt, now) >= LATE_MIN).length;
 
   if (error) {
@@ -141,7 +148,7 @@ export default function KdsPage() {
             <Utensils className="h-5 w-5 text-muted-foreground" />
           </div>
           <p className="mt-2 text-[13.5px] font-medium">{error}</p>
-          <p className="max-w-sm text-[12.5px] text-muted-foreground">This screen talks to restaurant-cafe-backend directly — make sure it&apos;s running and that you&apos;re signed in.</p>
+          <p className="max-w-sm text-[12.5px] text-muted-foreground">Make sure the backend is running and that you&apos;re signed in.</p>
         </div>
       </AppShell>
     );
@@ -151,7 +158,7 @@ export default function KdsPage() {
     <AppShell section="Kitchen Display">
       <div className="mx-auto max-w-[1600px] space-y-5 p-6 lg:p-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <PageHeader eyebrow="Service" title="Kitchen Display" description={outlet ? `Live tickets for ${outlet.name}, from the new POS backend.` : undefined} />
+          <PageHeader eyebrow="Service" title="Kitchen Display" description={outlet ? `Live tickets for ${outlet.name}.` : undefined} />
           <div className="flex items-center gap-2">
             {outlet && (
               <Button variant="outline" size="sm" onClick={() => setStationsOpen(true)}>
@@ -254,7 +261,7 @@ export default function KdsPage() {
                             <Button
                               className="mt-3 h-9 w-full text-[12.5px]"
                               variant={lane.status === "ready" ? "outline" : "default"}
-                              onClick={() => (lane.status === "ready" ? markServed(t) : bump(t, lane.next))}
+                              onClick={() => (lane.status === "ready" ? void markServed(t) : bump(t, lane.next))}
                             >
                               {lane.status === "new" && <ChefHat className="mr-1.5 h-3.5 w-3.5" />}
                               {lane.action}

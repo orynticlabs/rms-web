@@ -15,7 +15,8 @@
 import { ApiError } from "./client-api";
 import { getDesktopBridge } from "./desktop";
 
-export const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:3010";
+/** Same-origin proxy to rms-server (next.config.ts rewrite) — the only backend this UI talks to. */
+export const BACKEND_URL = "/api/backend";
 
 export interface BackendUser {
   id: string;
@@ -151,7 +152,8 @@ export async function hasDesktopSession(): Promise<boolean> {
 async function authFetch(path: string, init: RequestInit | undefined, buildHeaders: () => HeadersInit): Promise<Response> {
   if (!accessToken) await refreshAccessToken();
 
-  const doFetch = () => fetch(`${BACKEND_URL}${path}`, { ...init, headers: { ...buildHeaders(), ...init?.headers } });
+  const doFetch = () =>
+    fetch(`${BACKEND_URL}${path}`, { credentials: "include", ...init, headers: { ...buildHeaders(), ...init?.headers } });
 
   let res = await doFetch();
   if (res.status === 401 && (await refreshAccessToken())) {
