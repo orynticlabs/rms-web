@@ -1,5 +1,5 @@
-import { getBusinessProfile } from "./business-profile";
-import { listPublicMenuItems, toThemeMenuItems } from "./menu";
+import { toThemeMenuItems } from "./menu-types";
+import { toPublicMenuItems, type StorefrontPayload } from "./public-api";
 import { THEME_PACKAGES, type ThemeConfig } from "@/themes";
 
 // Storefront auto-configuration — turns "what the tenant already told us" into a ready theme
@@ -24,7 +24,7 @@ export interface AutoConfigDecision {
 }
 
 export interface ResolvedStorefront {
-  tenantId: string;
+  outletId: string;
   themeId: string;
   registryKey: string;
   config: ThemeConfig;
@@ -77,10 +77,23 @@ function stripSampleDetails(settings: ThemeConfig["settings"], sample: ThemeConf
   if (s.brand.tagline === sample.brand.tagline) s.brand = { ...s.brand, tagline: "" };
 }
 
-export async function resolveStorefront(tenantId: string, fallbackThemeId?: string | null): Promise<ResolvedStorefront | null> {
-  const [profile, menuItems] = await Promise.all([getBusinessProfile(tenantId).catch(() => null), listPublicMenuItems(tenantId).catch(() => [])]);
+/** Builds the themed site from one backend storefront payload (GET /public/sites/:slug or
+ * /public/outlets/:id/menu). `fallbackThemeId` is used when the outlet hasn't picked a theme. */
+export function resolveStorefront(payload: StorefrontPayload, fallbackThemeId?: string | null): ResolvedStorefront | null {
+  const o = payload.outlet;
+  const profile = {
+    businessName: o.businessName,
+    businessLogo: o.logoUrl,
+    phone: o.phone,
+    address: o.address,
+    city: o.city,
+    state: o.state,
+    pincode: o.pincode,
+    businessHours: o.businessHours,
+  };
+  const menuItems = toPublicMenuItems(payload);
 
-  const themeId = fallbackThemeId ?? null;
+  const themeId = o.themeId ?? fallbackThemeId ?? null;
   const pkg = themeId ? THEME_PACKAGES.find((p) => p.manifest.id === themeId) : undefined;
   if (!themeId || !pkg) return null;
 
@@ -140,13 +153,13 @@ export async function resolveStorefront(tenantId: string, fallbackThemeId?: stri
     label: "Menu",
     detail:
       menuItems.length === 0
-        ? "No available menu items yet — add some in Menu Items and they'll appear automatically."
+        ? "No available menu items yet — add some in Catalog and they'll appear automatically."
         : `${menuItems.length} available item${menuItems.length === 1 ? "" : "s"} from your admin menu, live — changes show up on the next page load.`,
   });
 
-  // The theme's booking form saves into the reservation log instead of only opening WhatsApp
-  // (cafe-hearth/sections/ReservationForm.tsx). /api/public/reservations re-checks the tenant exists.
-  (config.settings as { booking?: unknown }).booking = { endpoint: "/api/public/reservations", tenantId };
+  // The theme's booking form saves into Reservations instead of only opening WhatsApp
+  // (cafe-hearth/sections/ReservationForm.tsx) — the one backend's public booking endpoint.
+  (config.settings as { booking?: unknown }).booking = { endpoint: `/api/backend/public/outlets/${o.id}/reservations`, tenantId: o.id };
 
-  return { tenantId, themeId, registryKey: pkg.manifest.componentRegistry, config, decisions };
+  return { outletId: o.id, themeId, registryKey: pkg.manifest.componentRegistry, config, decisions };
 }

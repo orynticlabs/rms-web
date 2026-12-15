@@ -73,6 +73,7 @@ import {
   type FoodType,
   type SpiceLevel,
   type ProductChannel,
+  aiDescribeMenuItem,
 } from "@/lib/pos-api";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -108,14 +109,7 @@ const money = (n: string | number) => `₹${Number(n).toFixed(2)}`;
 // and already used by the old-schema menu editor's "AI summarize" button — reused as-is here
 // rather than building a second AI endpoint on rms-server for the identical job.
 async function summarizeDescription(name: string, notes: string): Promise<string> {
-  const res = await fetch("/api/menu/ai/describe", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, notes }),
-  });
-  const body = (await res.json().catch(() => null)) as { success?: boolean; data?: { description: string }; error?: { message: string } } | null;
-  if (!res.ok || !body?.success || !body.data) throw new Error(body?.error?.message ?? "Couldn't write a description.");
-  return body.data.description;
+  return (await aiDescribeMenuItem(name, notes)).description;
 }
 
 /** The app's de-facto card shell — `rounded-xl border border-border bg-surface`, the same literal
@@ -680,7 +674,18 @@ export default function CatalogItemPage() {
               <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1.5">
                   <Label>Food type</Label>
-                  <Select value={foodType} onValueChange={(v) => setFoodType(v as FoodType)}>
+                  <Select
+                    value={foodType}
+                    onValueChange={(v) => {
+                      const next = v as FoodType;
+                      setFoodType(next);
+                      // Keep the quick Veg toggle (and the catalog list's red/green dot, which
+                      // reads isVeg) in sync with the detailed food type — picking "Non-veg" or
+                      // "Egg" here used to leave isVeg untouched, so a newly created non-veg item
+                      // could still show green until someone remembered to flip the toggle too.
+                      setIsVeg(next === "veg" || next === "vegan");
+                    }}
+                  >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>

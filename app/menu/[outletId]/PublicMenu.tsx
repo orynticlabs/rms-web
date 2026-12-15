@@ -19,9 +19,8 @@ import { themeCssVars, useThemeFonts } from "@/components/themes/ThemeRenderer";
 import { PlatformCredit } from "@/components/themes/PlatformCredit";
 import { BrandMark, contactOf, formatPrice, hoursOf, telHref, whatsappHref } from "@/theme-packages/food-hospitality/cafe-hearth/sections/shared";
 import type { MenuBrand } from "@/lib/menu-brand";
-import type { MenuItem } from "@/lib/menu";
+import { toPublicMenuItems, type PublicMenuItem, type StorefrontPayload } from "@/lib/public-api";
 
-type PublicMenuItem = Omit<MenuItem, "ingredients">;
 
 /** The table this menu was opened from (a table QR code), resolved server-side. */
 export interface TableContext {
@@ -82,13 +81,13 @@ const MENU_POLL_MS = 20_000;
 export function PublicMenu({
   brand,
   items: initialItems,
-  tenantId,
+  outletId,
   allowDineIn,
   table,
 }: {
   brand: MenuBrand;
   items: PublicMenuItem[];
-  tenantId: string;
+  outletId: string;
   allowDineIn: boolean;
   table: TableContext | null;
 }) {
@@ -105,9 +104,9 @@ export function PublicMenu({
     let cancelled = false;
     const poll = async () => {
       try {
-        const res = await fetch(`/api/public/menu/${tenantId}`, { cache: "no-store" });
-        const body = (await res.json().catch(() => null)) as { success?: boolean; data?: { items: PublicMenuItem[] } } | null;
-        if (!cancelled && body?.success && body.data) setItems(body.data.items);
+        const res = await fetch(`/api/backend/public/outlets/${outletId}/menu`, { cache: "no-store" });
+        const body = (await res.json().catch(() => null)) as { success?: boolean; data?: StorefrontPayload } | null;
+        if (!cancelled && body?.success && body.data) setItems(toPublicMenuItems(body.data));
       } catch {
         // Silent — the customer keeps using whatever menu is already loaded; next poll retries.
       }
@@ -117,7 +116,7 @@ export function PublicMenu({
       cancelled = true;
       clearInterval(interval);
     };
-  }, [tenantId]);
+  }, [outletId]);
   useThemeFonts([settings.typography.headingFont, settings.typography.bodyFont, settings.typography.accentFont ?? ""]);
   const contact = contactOf(settings);
   const hours = hoursOf(settings);
@@ -252,7 +251,7 @@ export function PublicMenu({
           This table&apos;s QR code is paused — please ask a staff member to take your order.
         </div>
       )}
-      {tableLabel && <TableBar tenantId={tenantId} table={table!} price={price} version={tabVersion} />}
+      {tableLabel && <TableBar outletId={outletId} table={table!} price={price} version={tabVersion} />}
 
       {/* Sticky search + categories */}
       {items.length > 0 && (
@@ -532,7 +531,7 @@ export function PublicMenu({
 
       {checkoutOpen && (
         <Checkout
-          tenantId={tenantId}
+          outletId={outletId}
           lines={cartLines.map(([id, qty]) => ({ item: itemById.get(id)!, qty })).filter((l) => l.item)}
           total={cartTotal}
           price={price}
@@ -552,7 +551,7 @@ export function PublicMenu({
 }
 
 function Checkout({
-  tenantId,
+  outletId,
   lines,
   total,
   price,
@@ -563,7 +562,7 @@ function Checkout({
   onClose,
   onPlaced,
 }: {
-  tenantId: string;
+  outletId: string;
   lines: { item: PublicMenuItem; qty: number }[];
   total: number;
   price: (n: number) => string;
@@ -594,27 +593,25 @@ function Checkout({
     setError(null);
     setPlacing(true);
     try {
-      const res = await fetch("/api/public/orders", {
+      const res = await fetch(`/api/backend/public/outlets/${outletId}/orders`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          tenantId,
           customerName,
           customerPhone,
-          orderType,
+          orderType: "takeaway",
           qrToken: orderType === "dine-in" ? qrToken : null,
-          tableLabel: orderType === "dine-in" ? tableLabel : null,
           notes,
-          items: lines.map((l) => ({ menuItemId: l.item.id, quantity: l.qty })),
+          items: lines.map((l) => ({ productId: l.item.id, variantId: l.item.variantId, quantity: l.qty })),
         }),
       });
       const body = (await res.json().catch(() => null)) as {
         success?: boolean;
-        data?: { order: { total: number } };
+        data?: { subtotal: string | number };
         error?: { message: string };
       } | null;
       if (!res.ok || !body?.success || !body.data) throw new Error(body?.error?.message ?? "Couldn't place your order.");
-      setPlaced({ total: body.data.order.total });
+      setPlaced({ total: Number(body.data.subtotal) });
       saveGuest(customerName.trim(), customerPhone.trim());
       onPlaced();
     } catch (err) {
@@ -779,7 +776,7 @@ function Checkout({
  * total, plus "Call waiter" / "Request bill" (flags staff see on the Floor Plan). Only for table
  * QR codes — the token is what proves the guest is at this table.
  */
-function TableBar({ tenantId, table, price, version }: { tenantId: string; table: TableContext; price: (n: number) => string; version: number }) {
+function TableBar({ outletId, table, price, version }: { outletId: string; table: TableContext; price: (n: number) => string; version: number }) {
   const [tab, setTab] = useState<Tab | null>(null);
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState<"bill" | "waiter" | null>(null);
@@ -787,7 +784,7 @@ function TableBar({ tenantId, table, price, version }: { tenantId: string; table
 
   const load = async () => {
     if (!table.qrToken) return;
-    const res = await fetch(`/api/public/table?tenantId=${encodeURIComponent(tenantId)}&qr=${encodeURIComponent(table.qrToken)}`).catch(() => null);
+    const res = await fetch(`/api/backend/public/qr/${encodeURIComponent(table.qrToken)}/tab`, { cache: "no-store" }).catch(() => null);
     const body = (await res?.json().catch(() => null)) as { success?: boolean; data?: { tab: Tab | null } } | null;
     if (body?.success) setTab(body.data?.tab ?? null);
   };
@@ -804,10 +801,10 @@ function TableBar({ tenantId, table, price, version }: { tenantId: string; table
     setSending(kind);
     setNotice(null);
     try {
-      const res = await fetch("/api/public/table", {
+      const res = await fetch(`/api/backend/public/qr/${encodeURIComponent(table.qrToken ?? "")}/requests`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenantId, qr: table.qrToken, kind }),
+        body: JSON.stringify({ kind }),
       });
       const body = (await res.json().catch(() => null)) as { success?: boolean; error?: { message?: string } } | null;
       if (!res.ok || !body?.success) throw new Error(body?.error?.message ?? "Couldn't reach the staff — please wave to someone.");

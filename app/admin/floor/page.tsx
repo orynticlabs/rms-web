@@ -349,7 +349,7 @@ export default function FloorPlanPage() {
             <Utensils className="h-5 w-5 text-muted-foreground" />
           </div>
           <p className="mt-2 text-[13.5px] font-medium">{error}</p>
-          <p className="max-w-sm text-[12.5px] text-muted-foreground">This screen talks to restaurant-cafe-backend directly — make sure it&apos;s running and that you&apos;re signed in.</p>
+          <p className="max-w-sm text-[12.5px] text-muted-foreground">Make sure the backend is running and that you&apos;re signed in.</p>
         </div>
       </AppShell>
     );
@@ -466,7 +466,23 @@ export default function FloorPlanPage() {
               <div className="space-y-1.5">
                 {qrCodes.map((qr) => (
                   <div key={qr.id} className="flex items-center justify-between gap-2 text-[11.5px]">
-                    <div className="min-w-0 truncate font-mono text-muted-foreground">{qr.token}</div>
+                    <a
+                      href={`/menu/${outlet?.id}?qr=${qr.token}`}
+                      target="_blank"
+                      rel="noopener"
+                      title="Open the menu this QR code links to"
+                      className="min-w-0 truncate font-mono text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                    >
+                      {qr.label || qr.token}
+                    </a>
+                    <button
+                      onClick={() => {
+                        void navigator.clipboard.writeText(`${window.location.origin}/menu/${outlet?.id}?qr=${qr.token}`).then(() => toast.success("Table menu link copied"));
+                      }}
+                      className="shrink-0 text-[11px] text-muted-foreground hover:text-foreground"
+                    >
+                      Copy link
+                    </button>
                     <div className="flex shrink-0 items-center gap-2">
                       <span className="text-muted-foreground">{qr.scanCount} scans</span>
                       <button onClick={() => handleRegenerateQr(qr)} disabled={qrBusy} title="Regenerate">

@@ -69,7 +69,7 @@ export default function InsightsPage() {
             <Utensils className="h-5 w-5 text-muted-foreground" />
           </div>
           <p className="mt-2 text-[13.5px] font-medium">{error}</p>
-          <p className="max-w-sm text-[12.5px] text-muted-foreground">This screen talks to restaurant-cafe-backend directly — make sure it&apos;s running and that you&apos;re signed in.</p>
+          <p className="max-w-sm text-[12.5px] text-muted-foreground">Make sure the backend is running and that you&apos;re signed in.</p>
         </div>
       </AppShell>
     );
@@ -79,7 +79,7 @@ export default function InsightsPage() {
     <AppShell section="Overview">
       <div className="mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <PageHeader eyebrow="Reports" title="Sales & Reports" description={outlet ? `Revenue for ${outlet.name}, from paid bills on the new POS backend.` : undefined} />
+          <PageHeader eyebrow="Reports" title="Sales & Reports" description={outlet ? `Revenue for ${outlet.name}, from paid bills.` : undefined} />
           <div className="flex gap-1.5 rounded-lg border border-border bg-surface-muted p-1">
             {(["today", "7d", "30d"] as Range[]).map((r) => (
               <button key={r} onClick={() => handleRangeChange(r)} className={cn("h-8 rounded-md px-3 text-[12.5px] font-medium", range === r ? "bg-surface shadow-xs" : "text-muted-foreground")}>

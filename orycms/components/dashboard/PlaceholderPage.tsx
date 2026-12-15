@@ -12,7 +12,7 @@ export function PlaceholderPage({
   eyebrow,
   title,
   description,
-  milestone = "Phase 2",
+  milestone = "Page not found",
 }: PlaceholderPageProps) {
   return (
     <div className="p-6 lg:p-8 max-w-[1400px] mx-auto space-y-6">
@@ -22,12 +22,9 @@ export function PlaceholderPage({
         <div className="mx-auto grid h-11 w-11 place-items-center rounded-xl border border-border bg-surface">
           <Construction className="h-5 w-5 text-muted-foreground" />
         </div>
-        <div className="mt-4 text-[13.5px] font-medium text-foreground">
-          Architecture placeholder
-        </div>
+        <div className="mt-4 text-[13.5px] font-medium text-foreground">{milestone}</div>
         <p className="mx-auto mt-1.5 max-w-sm text-[12px] leading-relaxed text-muted-foreground">
-          This module is scaffolded on the OryCMS dashboard UI. Full implementation ships in{" "}
-          <span className="font-medium text-foreground">{milestone}</span>.
+          There&apos;s nothing at this address. Use the sidebar to find what you&apos;re looking for.
         </p>
       </div>
     </div>

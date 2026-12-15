@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Bell, Boxes, Check, CheckCheck, ChefHat, ShoppingBag, type LucideIcon } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { getOverview, listOrders, listOutlets } from "@/lib/pos-api";
 
 export type OryCMSNotificationType = "order" | "kitchen" | "inventory";
 
@@ -19,15 +20,45 @@ interface OryCMSNotification {
   createdAt: string;
 }
 
-const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+// Built from live backend data (this outlet's orders + low-stock ingredients), refreshed every
+// 30s. Read/unread is remembered per device (localStorage) — there's no server-side inbox.
+const READ_KEY = "rms-notifications-read";
+const readIds = (): Set<string> => {
+  try {
+    return new Set(JSON.parse(window.localStorage.getItem(READ_KEY) ?? "[]") as string[]);
+  } catch {
+    return new Set();
+  }
+};
+const saveReadIds = (ids: Set<string>) => window.localStorage.setItem(READ_KEY, JSON.stringify([...ids].slice(-500)));
+const inr = (n: number | string) => `₹ ${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 
-// Demo feed until the restaurant backend exposes /api notifications + a live stream.
-const DEMO_NOTIFICATIONS: OryCMSNotification[] = [
-  { id: "n1", type: "order", title: "New online order #1043", body: "Swiggy · 3 items · ₹ 912", actorName: "Swiggy", link: "/admin/orders", isRead: false, createdAt: minutesAgo(2) },
-  { id: "n2", type: "kitchen", title: "KOT #318 is running late", body: "Paneer Tikka for Table 4 - 14 min", actorName: "Kitchen", link: "/admin/kitchen", isRead: false, createdAt: minutesAgo(9) },
-  { id: "n3", type: "inventory", title: "Mozzarella below par level", body: "2.1 kg left (par 5 kg)", actorName: null, link: "/admin/inventory", isRead: false, createdAt: minutesAgo(35) },
-  { id: "n4", type: "order", title: "Table 7 settled the bill", body: "₹ 1,840 via UPI", actorName: "Ravi (Captain)", link: "/admin/orders", isRead: true, createdAt: minutesAgo(80) },
-];
+async function fetchNotifications(): Promise<OryCMSNotification[]> {
+  const outlets = await listOutlets();
+  const outlet = outlets.find((o) => o.isDefault) ?? outlets[0];
+  if (!outlet) return [];
+  const [orders, overview] = await Promise.all([listOrders(outlet.id), getOverview(outlet.id)]);
+  const read = readIds();
+  const dayAgo = Date.now() - 24 * 60 * 60_000;
+  const out: OryCMSNotification[] = [];
+  for (const o of orders) {
+    if (new Date(o.createdAt).getTime() < dayAgo) continue;
+    const short = o.id.slice(0, 6).toUpperCase();
+    const live = o.items.filter((i) => i.status !== "voided");
+    if (o.status === "placed") {
+      const id = `order-${o.id}`;
+      out.push({ id, type: "order", title: `New order #${short}`, body: `${o.orderType.replace("_", "-")} · ${live.length} items · ${inr(o.subtotal)}`, actorName: o.customerName, link: "/admin/order-queue", isRead: read.has(id), createdAt: o.createdAt });
+    } else if (o.status === "ready") {
+      const id = `ready-${o.id}`;
+      out.push({ id, type: "kitchen", title: `Order #${short} is ready`, body: live.map((i) => `${i.quantity}× ${i.productName}`).join(", ") || null, actorName: "Kitchen", link: "/admin/kds", isRead: read.has(id), createdAt: o.createdAt });
+    }
+  }
+  for (const item of overview.lowStock) {
+    const id = `stock-${item.name}-${item.left}`;
+    out.push({ id, type: "inventory", title: `${item.name} below par level`, body: `${item.left} left (par ${item.par})`, actorName: null, link: "/admin/stock", isRead: read.has(id), createdAt: new Date().toISOString() });
+  }
+  return out.sort((x, y) => y.createdAt.localeCompare(x.createdAt));
+}
 
 const TYPE_META: Record<OryCMSNotificationType, { label: string; icon: LucideIcon; className: string }> = {
   order: { label: "Order", icon: ShoppingBag, className: "bg-info/10 text-info" },
@@ -89,15 +120,29 @@ export function NotificationBell() {
   const [loading, setLoading] = useState(true);
   const [justArrived, setJustArrived] = useState(false);
 
-  const load = useCallback(() => {
-    setLoading(true);
-    setItems((prev) => (prev.length ? prev : DEMO_NOTIFICATIONS));
-    setUnreadCount((count) => count || DEMO_NOTIFICATIONS.filter((n) => !n.isRead).length);
-    setLoading(false);
+  const load = useCallback(async () => {
+    try {
+      const next = await fetchNotifications();
+      const unread = next.filter((n) => !n.isRead).length;
+      setItems(next);
+      setUnreadCount((prev) => {
+        if (unread > prev && prev >= 0) {
+          setJustArrived(true);
+          playNotificationChime();
+        }
+        return unread;
+      });
+    } catch {
+      // Signed out or backend unreachable — keep whatever was shown.
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
+    const interval = setInterval(() => void load(), 30_000);
+    return () => clearInterval(interval);
   }, [load]);
 
   useEffect(() => {
@@ -107,11 +152,18 @@ export function NotificationBell() {
   }, [justArrived]);
 
   function toggleRead(notification: OryCMSNotification, isRead: boolean) {
+    const ids = readIds();
+    if (isRead) ids.add(notification.id);
+    else ids.delete(notification.id);
+    saveReadIds(ids);
     setItems((prev) => prev.map((n) => (n.id === notification.id ? { ...n, isRead } : n)));
     setUnreadCount((count) => Math.max(0, count + (isRead ? -1 : 1)));
   }
 
   function markAllRead() {
+    const ids = readIds();
+    items.forEach((n) => ids.add(n.id));
+    saveReadIds(ids);
     setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
     setUnreadCount(0);
   }
@@ -129,7 +181,7 @@ export function NotificationBell() {
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (next) load();
+        if (next) void load();
       }}
     >
       <DropdownMenuTrigger asChild>

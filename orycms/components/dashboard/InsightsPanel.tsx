@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { Sparkles, TrendingUp, AlertTriangle, Info, ShoppingBag, ChefHat, CalendarCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { Insight } from "@/lib/ai-insights";
-import type { StatusItem, ActivityItem } from "@/lib/live-activity";
+import { getInsights, type ActivityItem, type Insight, type StatusItem } from "@/lib/pos-api";
+import { defaultOutlet } from "@/lib/theme-plans";
 
 const TONE_ICON = { opportunity: TrendingUp, risk: AlertTriangle, info: Info } as const;
 const TONE_CLASS = { opportunity: "text-success", risk: "text-warning", info: "text-info" } as const;
@@ -18,6 +18,12 @@ interface PanelData {
   activity: ActivityItem[];
 }
 
+const loadPanel = async (): Promise<PanelData> => {
+  const outlet = await defaultOutlet();
+  if (!outlet) return { insights: [], configured: true, status: [], activity: [] };
+  return getInsights(outlet.id);
+};
+
 function usePanelData(open: boolean) {
   const [data, setData] = useState<PanelData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -27,11 +33,8 @@ function usePanelData(open: boolean) {
     // the cheap aggregate queries) for a panel nobody has looked at yet.
     if (!open || data !== null) return;
     setLoading(true);
-    fetch("/api/insights", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((body: { success?: boolean; data?: PanelData }) => {
-        if (body?.success && body.data) setData(body.data);
-      })
+    loadPanel()
+      .then(setData)
       .catch(() => setData({ insights: [], configured: true, status: [], activity: [] }))
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally fetch-once-per-mount, not on every `data` change

@@ -77,7 +77,7 @@ export default function GuestsPage() {
             <Utensils className="h-5 w-5 text-muted-foreground" />
           </div>
           <p className="mt-2 text-[13.5px] font-medium">{error}</p>
-          <p className="max-w-sm text-[12.5px] text-muted-foreground">This screen talks to restaurant-cafe-backend directly — make sure it&apos;s running and that you&apos;re signed in.</p>
+          <p className="max-w-sm text-[12.5px] text-muted-foreground">Make sure the backend is running and that you&apos;re signed in.</p>
         </div>
       </AppShell>
     );
@@ -86,7 +86,7 @@ export default function GuestsPage() {
   return (
     <AppShell section="Customers">
       <div className="mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8">
-        <PageHeader eyebrow="Guests" title="Customers" description={outlet ? `Everyone who's ordered at ${outlet.name}, from the new POS backend.` : undefined} />
+        <PageHeader eyebrow="Guests" title="Customers" description={outlet ? `Everyone who's ordered at ${outlet.name}.` : undefined} />
 
         {customers === null ? (
           <div className="space-y-2">

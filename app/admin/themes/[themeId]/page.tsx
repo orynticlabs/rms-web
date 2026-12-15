@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/dashboard/PageHeader";
 import { ThemePreviewPane } from "@/components/themes/ThemePreviewPane";
 import { Button } from "@/components/ui/button";
 import { THEME_PACKAGES } from "@/themes";
-import type { ThemeLibrary, ThemeLibraryEntry } from "@/lib/theme-plans";
+import { chooseTheme, getThemeLibrary, type ThemeLibraryEntry } from "@/lib/theme-plans";
 import { PlaceholderPage } from "@/components/dashboard/PlaceholderPage";
 
 export default function ThemeDetailPage() {
@@ -21,12 +21,11 @@ export default function ThemeDetailPage() {
   const [saving, setSaving] = useState(false);
 
   const load = () =>
-    fetch("/api/themes")
-      .then((r) => r.json())
-      .then((body: { success?: boolean; data?: ThemeLibrary }) => {
-        const found = body.data?.themes.find((t) => t.themeId === params.themeId);
-        if (body.success && found) setTheme(found);
-        setLocked(Boolean(body.data?.locked));
+    getThemeLibrary()
+      .then((library) => {
+        const found = library.themes.find((t) => t.themeId === params.themeId);
+        if (found) setTheme(found);
+        setLocked(library.locked);
       })
       .catch(() => {});
 
@@ -37,11 +36,11 @@ export default function ThemeDetailPage() {
   const useTheme = async () => {
     setSaving(true);
     try {
-      const res = await fetch("/api/themes/select", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ themeId: params.themeId }) });
-      const body = (await res.json().catch(() => null)) as { success?: boolean; error?: { code?: string; message: string } } | null;
-      if (!res.ok || !body?.success) {
-        if (body?.error?.code === "THEME_LOCKED") setLocked(true);
-        throw new Error(body?.error?.message ?? "Couldn't select this theme.");
+      try {
+        await chooseTheme(params.themeId);
+      } catch (err) {
+        if ((err as { code?: string }).code === "THEME_LOCKED") setLocked(true);
+        throw err;
       }
       toast.success(`Now using ${pkg?.manifest.name}`);
       await load();

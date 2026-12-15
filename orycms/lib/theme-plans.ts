@@ -1,11 +1,9 @@
-import { getSiteByTenant } from "./storefront";
 import { THEME_PACKAGES } from "@/themes";
+import { listOutlets, selectTheme, type Outlet } from "./pos-api";
 
-// The admin "Website Themes" library — every installed theme package, with the tenant's
-// currently selected one marked. Theme plan assignment (which used to come from OryCMS's Theme
-// Hub on the shared Neon DB) and the catalog theme studio (where selection used to happen) are
-// both gone: every installed theme is available to every tenant, and selection happens locally
-// via orycms/lib/storefront.ts#selectTheme.
+// The admin "Website Themes" library — every installed theme package (shipped with this app),
+// with the outlet's currently selected one marked. Selection + the lock live on the outlet in the
+// one backend (POST /outlets/:id/theme returns 409 THEME_LOCKED once the public URL exists).
 
 export interface ThemeLibraryEntry {
   themeId: string;
@@ -15,21 +13,30 @@ export interface ThemeLibraryEntry {
 }
 
 export interface ThemeLibrary {
+  outletId: string | null;
   themes: ThemeLibraryEntry[];
-  /** True once this tenant's public URL has been successfully generated
-   * (storefront_sites.status === "ready") — theme selection is locked to `current` at that point.
-   * Mirrors the same check POST /api/themes/select enforces server-side; this is just so the UI
-   * can show "Locked"/explain why without guessing. */
+  /** True once the outlet's public URL has been generated (storefrontStatus "ready"). */
   locked: boolean;
 }
 
-export async function getThemeLibrary(tenantId: string): Promise<ThemeLibrary> {
-  const site = await getSiteByTenant(tenantId).catch(() => null);
+export const defaultOutlet = async (): Promise<Outlet | null> => {
+  const outlets = await listOutlets();
+  return outlets.find((o) => o.isDefault) ?? outlets[0] ?? null;
+};
+
+export async function getThemeLibrary(): Promise<ThemeLibrary> {
+  const outlet = await defaultOutlet();
   const themes = THEME_PACKAGES.map(({ manifest }): ThemeLibraryEntry => ({
     themeId: manifest.id,
     name: manifest.name,
     description: manifest.description,
-    current: site?.themeId === manifest.id,
+    current: outlet?.themeId === manifest.id,
   }));
-  return { themes, locked: site?.status === "ready" };
+  return { outletId: outlet?.id ?? null, themes, locked: outlet?.storefrontStatus === "ready" && Boolean(outlet.storefrontSlug) };
+}
+
+export async function chooseTheme(themeId: string): Promise<void> {
+  const outlet = await defaultOutlet();
+  if (!outlet) throw new Error("No outlet found for this restaurant.");
+  await selectTheme(outlet.id, themeId);
 }

@@ -1,12 +1,8 @@
 "use client";
 
-// Real: name/phone/job title/bio persist to restaurant_cafe_management_os.users (PATCH
-// /api/profile) and the photo uploads to ImageKit (POST/DELETE /api/profile/avatar) — see
-// scripts/migrations/010_user_profile_fields.sql and orycms/lib/imagekit.ts. "Role" stays
-// read-only/mock since this app has no separate staff/role system yet (useOryCMSSession always
-// resolves roleName to "Owner", and that's deliberately not editable here). Restaurant ID / User
-// ID are real, server-generated identifiers (scripts/migrations/013_identity_ids.sql,
-// orycms/lib/identity-ids.ts) — also never editable, just displayed.
+// Your own profile (name, phone, bio, photo) from the one backend's /account/profile. Role comes
+// from your real RBAC assignment (/auth/me) and isn't editable here; Restaurant ID / User ID are
+// server-generated display identifiers.
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -22,6 +18,7 @@ import { AvatarCropDialog } from "@/components/profile/AvatarCropDialog";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { cn, oryCMSAvatarUrl } from "@/lib/utils";
 import { useOryCMSSession } from "@/hooks";
+import { getTenant, removeAvatar, summarizeBio, updateProfile, uploadAvatar } from "@/lib/pos-api";
 
 function Card({ className, children }: { className?: string; children: React.ReactNode }) {
   return <div className={cn("rounded-xl border border-border bg-surface", className)}>{children}</div>;
@@ -82,19 +79,14 @@ export default function ProfilePage() {
   const [saved, setSaved] = useState<ProfileFields>(EMPTY);
   const [synced, setSynced] = useState(false);
   const [saving, setSaving] = useState(false);
-  // Restaurant ID lives on business_profile, not on the session user — fetched separately. See
-  // orycms/lib/business-profile.ts#ensureBusinessProfileRow: it exists from the very first load,
-  // before the restaurant has saved any business details.
+  // Restaurant display ID lives on the tenant, not the session user — fetched separately.
   const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [summarizing, setSummarizing] = useState(false);
 
   useEffect(() => {
     if (!loaded || !user) return;
-    fetch("/api/business-profile", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((body: { success?: boolean; data?: { profile?: { restaurantId?: string } } }) => {
-        if (body?.success) setRestaurantId(body.data?.profile?.restaurantId ?? null);
-      })
+    getTenant()
+      .then((t) => setRestaurantId(t.displayId))
       .catch(() => {});
   }, [loaded, user]);
 
@@ -125,16 +117,8 @@ export default function ProfilePage() {
     if (!fields.bio.trim() || summarizing) return;
     setSummarizing(true);
     try {
-      const res = await fetch("/api/profile/summarize-bio", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: fields.bio }),
-      });
-      const body = (await res.json().catch(() => null)) as { success?: boolean; error?: { message: string }; data?: { summary: string } } | null;
-      if (!res.ok || !body?.success) {
-        throw new Error(body?.error?.message ?? "Couldn't summarize that right now.");
-      }
-      setFields((f) => ({ ...f, bio: body.data!.summary }));
+      const { summary } = await summarizeBio(fields.bio);
+      setFields((f) => ({ ...f, bio: summary }));
       toast.success("About summarized");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't summarize that right now.");
@@ -150,15 +134,7 @@ export default function ProfilePage() {
     }
     setSaving(true);
     try {
-      const res = await fetch("/api/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(fields),
-      });
-      const body = (await res.json().catch(() => null)) as { success?: boolean; error?: { message: string } } | null;
-      if (!res.ok || !body?.success) {
-        throw new Error(body?.error?.message ?? "Couldn't save your profile.");
-      }
+      await updateProfile(fields);
       setSaved(fields);
       await refresh();
       toast.success("Profile saved");
@@ -206,13 +182,7 @@ export default function ProfilePage() {
     setCropFile(null);
     setUploadingPhoto(true);
     try {
-      const form = new FormData();
-      form.append("file", blob, "avatar.jpg");
-      const res = await fetch("/api/profile/avatar", { method: "POST", body: form });
-      const body = (await res.json().catch(() => null)) as { success?: boolean; error?: { message: string } } | null;
-      if (!res.ok || !body?.success) {
-        throw new Error(body?.error?.message ?? "Couldn't upload that photo.");
-      }
+      await uploadAvatar(blob);
       await refresh();
       toast.success("Profile photo updated");
     } catch (err) {
@@ -225,11 +195,7 @@ export default function ProfilePage() {
   const handleRemovePhoto = async () => {
     setUploadingPhoto(true);
     try {
-      const res = await fetch("/api/profile/avatar", { method: "DELETE" });
-      const body = (await res.json().catch(() => null)) as { success?: boolean; error?: { message: string } } | null;
-      if (!res.ok || !body?.success) {
-        throw new Error(body?.error?.message ?? "Couldn't remove that photo.");
-      }
+      await removeAvatar();
       await refresh();
       toast.success("Profile photo removed");
     } catch (err) {
@@ -249,7 +215,7 @@ export default function ProfilePage() {
             <p className="mt-1 text-[13.5px] text-muted-foreground">Set up how you appear across this admin.</p>
           </div>
           <Link
-            href="/admin/profile-new"
+            href="/admin/profile"
             className="mt-1 shrink-0 text-[12px] font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
           >
             View backend account →
@@ -405,7 +371,7 @@ export default function ProfilePage() {
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">User ID</span>
-                  <span className="font-mono font-medium tracking-wide">{user?.userId ?? "—"}</span>
+                  <span className="font-mono font-medium tracking-wide">{user?.displayId ?? "—"}</span>
                 </div>
               </div>
             </Card>

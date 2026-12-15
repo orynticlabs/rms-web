@@ -246,8 +246,7 @@ export default function PosPage() {
           </div>
           <p className="mt-2 text-[13.5px] font-medium">{error}</p>
           <p className="max-w-sm text-[12.5px] text-muted-foreground">
-            This screen talks to restaurant-cafe-backend directly — make sure it&apos;s running and
-            that you&apos;re signed in.
+            Make sure the backend is running and that you&apos;re signed in.
           </p>
         </div>
       </AppShell>

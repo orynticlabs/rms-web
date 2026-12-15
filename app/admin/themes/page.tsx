@@ -1,7 +1,7 @@
 "use client";
 
-// Website Themes library — every installed theme package. Selection happens locally
-// (POST /api/themes/select), replacing the catalog theme studio this used to defer to.
+// Website Themes library — every installed theme package; the selection lives on the outlet in
+// the one backend (see orycms/lib/theme-plans.ts).
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/dashboard/PageHeader";
 import { ThemeThumbnail } from "@/components/themes/ThemeThumbnail";
 import { cn } from "@/lib/utils";
 import { packageThemes } from "@/themes";
-import type { ThemeLibrary } from "@/lib/theme-plans";
+import { getThemeLibrary, type ThemeLibrary } from "@/lib/theme-plans";
 
 export default function ThemesLibraryPage() {
   const [library, setLibrary] = useState<ThemeLibrary | null>(null);
@@ -21,10 +21,7 @@ export default function ThemesLibraryPage() {
   const load = async () => {
     setError(null);
     try {
-      const res = await fetch("/api/themes");
-      const body = (await res.json().catch(() => null)) as { success?: boolean; data?: ThemeLibrary; error?: { message: string } } | null;
-      if (!res.ok || !body?.success || !body.data) throw new Error(body?.error?.message ?? "Couldn't load themes.");
-      setLibrary(body.data);
+      setLibrary(await getThemeLibrary());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't load themes.");
     }

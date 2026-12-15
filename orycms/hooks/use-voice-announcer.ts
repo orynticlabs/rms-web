@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { buildAnnouncementText, isVoiceSupported, speak, type AnnounceableOrder } from "@/lib/voice-announcer";
 import { DEFAULT_VOICE_SETTINGS, type VoiceAnnouncementSettings, type VoiceOrderSource } from "@/lib/voice-settings-types";
+import { getVoiceSettings } from "@/lib/pos-api";
 
 /** Maps a real order to the setting's "Order source" bucket. This app has two genuinely separate
  * order origins today — a customer self-ordering from the public storefront/QR menu
@@ -28,10 +29,9 @@ export function useVoiceAnnouncer() {
     // back to a generic default voice even when a better match exists.
     if (isVoiceSupported()) window.speechSynthesis.getVoices();
 
-    fetch("/api/settings/voice-announcements", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((body: { success?: boolean; data?: { settings: VoiceAnnouncementSettings } }) => {
-        if (body?.success && body.data?.settings) settingsRef.current = body.data.settings;
+    getVoiceSettings()
+      .then((settings) => {
+        settingsRef.current = settings;
       })
       .catch(() => {})
       .finally(() => {

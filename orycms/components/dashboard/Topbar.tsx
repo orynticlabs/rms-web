@@ -43,6 +43,7 @@ import {
 import { cn, oryCMSAvatarUrl } from "@/lib/utils";
 import { useOryCMSSession } from "@/hooks";
 import { desktopLogout } from "@/lib/backend-api";
+import { logout } from "@/lib/pos-api";
 import { getDesktopBridge } from "@/lib/desktop";
 import { Badge } from "@/components/ui/badge";
 import { Monitor } from "lucide-react";
@@ -60,14 +61,14 @@ const searchGroups = [
       { label: "Kitchen Display", route: "/admin/kds", icon: ChefHat, shortcut: "G K" },
       { label: "Catalog", route: "/admin/catalog", icon: UtensilsCrossed, shortcut: "G M" },
       { label: "Add Item", route: "/admin/catalog/items/new", icon: PlusSquare, shortcut: "G A" },
-      { label: "Settings", route: "/admin/settings-new", icon: Settings, shortcut: "G S" },
+      { label: "Settings", route: "/admin/settings", icon: Settings, shortcut: "G S" },
     ],
   },
   {
     heading: "Shortcuts",
     items: [
-      { label: "Reservations today", route: "/admin/reservations-new", icon: CalendarCheck, shortcut: "R T" },
-      { label: "Low-stock ingredients", route: "/admin/stock-new", icon: Boxes, shortcut: "I L" },
+      { label: "Reservations today", route: "/admin/reservations", icon: CalendarCheck, shortcut: "R T" },
+      { label: "Low-stock ingredients", route: "/admin/stock", icon: Boxes, shortcut: "I L" },
       { label: "Billing & GST", route: "/admin/billing", icon: CreditCard, shortcut: "B G" },
     ],
   },
@@ -98,7 +99,7 @@ export function Topbar({
   const handleSignOut = async () => {
     setSigningOut(true);
     await Promise.all([
-      fetch("/api/auth/logout", { method: "POST" }).catch(() => {}),
+      logout(),
       desktopLogout().catch(() => {}),
     ]);
     await refresh();
@@ -251,7 +252,7 @@ export function Topbar({
                   <User className="h-4 w-4" />
                   Profile
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => router.push("/admin/kitchen")}>
+                <DropdownMenuItem onClick={() => router.push("/admin/kds")}>
                   <ChefHat className="h-4 w-4" />
                   Kitchen display
                 </DropdownMenuItem>

@@ -1,8 +1,8 @@
 "use client";
 
 // "Share menu" — the public menu's QR code and link, in the restaurant's brand colours, with
-// one-tap copy / open / download / print-poster / WhatsApp. Data from GET /api/menu/share
-// (orycms/lib/menu-brand.ts). Opened from the admin Menu Items page.
+// one-tap copy / open / download / print-poster / WhatsApp. Data from orycms/lib/share-info.ts
+// (the outlet's public menu payload from the one backend). Opened from the Catalog page.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { Check, Copy, Download, ExternalLink, MessageCircle, Printer, QrCode, Share2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { api } from "@/lib/client-api";
+import { getShareInfo } from "@/lib/share-info";
 import { escapeHtml, qrImage, safeColor, safeLogo, type QrBrand } from "@/lib/qr-print";
 
 type ShareInfo = QrBrand;
@@ -23,7 +23,7 @@ export function MenuShareDialog({ open, onOpenChange }: { open: boolean; onOpenC
 
   useEffect(() => {
     if (!open || info) return;
-    api<ShareInfo>("/api/menu/share").then(
+    getShareInfo().then(
       async (data) => {
         const full = `${window.location.origin}${data.menuPath}`;
         setInfo(data);
@@ -185,8 +185,8 @@ ${info.headingFont ? `<link rel="stylesheet" href="https://fonts.googleapis.com/
 
             <div className="rounded-lg border border-border bg-surface-muted/40 p-3 text-[12px] text-muted-foreground">
               Want guests to order to their table? Print a QR for each table in{" "}
-              <Link href="/admin/qr-ordering" className="font-medium text-foreground underline underline-offset-2">
-                QR Ordering
+              <Link href="/admin/floor" className="font-medium text-foreground underline underline-offset-2">
+                Floor Plan (table QR codes)
               </Link>
               .
               {info?.sitePath && (

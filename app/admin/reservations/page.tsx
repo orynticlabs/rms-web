@@ -114,7 +114,7 @@ export default function ReservationsNewPage() {
             <Utensils className="h-5 w-5 text-muted-foreground" />
           </div>
           <p className="mt-2 text-[13.5px] font-medium">{error}</p>
-          <p className="max-w-sm text-[12.5px] text-muted-foreground">This screen talks to restaurant-cafe-backend directly — make sure it&apos;s running and that you&apos;re signed in.</p>
+          <p className="max-w-sm text-[12.5px] text-muted-foreground">Make sure the backend is running and that you&apos;re signed in.</p>
         </div>
       </AppShell>
     );
@@ -137,7 +137,7 @@ export default function ReservationsNewPage() {
         <PageHeader
           eyebrow="Tables & Floor"
           title="Reservations"
-          description="Booking requests and staff-added bookings on the new POS backend."
+          description="Booking requests and staff-added bookings."
           actions={[
             { label: "Refresh", icon: RefreshCw, onClick: () => outlet && load(outlet.id, true) },
             { label: "Add booking", icon: Plus, variant: "primary", onClick: () => setAdding(true) },

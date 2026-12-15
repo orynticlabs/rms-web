@@ -68,7 +68,7 @@ export default function StockPage() {
             <Utensils className="h-5 w-5 text-muted-foreground" />
           </div>
           <p className="mt-2 text-[13.5px] font-medium">{error}</p>
-          <p className="max-w-sm text-[12.5px] text-muted-foreground">This screen talks to restaurant-cafe-backend directly — make sure it&apos;s running and that you&apos;re signed in.</p>
+          <p className="max-w-sm text-[12.5px] text-muted-foreground">Make sure the backend is running and that you&apos;re signed in.</p>
         </div>
       </AppShell>
     );
@@ -77,7 +77,7 @@ export default function StockPage() {
   return (
     <AppShell section="Stock">
       <div className="mx-auto max-w-[1200px] space-y-6 p-6 lg:p-8">
-        <PageHeader eyebrow="Inventory" title="Stock" description="Ingredients, categories, and recipes on the new POS backend." />
+        <PageHeader eyebrow="Inventory" title="Stock" description="Ingredients, categories, and recipes." />
         {!outlet ? (
           <div className="h-64 animate-pulse rounded-xl border border-border bg-surface-muted" />
         ) : (

@@ -35,6 +35,7 @@ import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { useOryCMSSession, hasOryCMSClientPermission } from "@/hooks";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BRAND_UPDATED_EVENT, getTenant, listOutlets } from "@/lib/pos-api";
 
 /** A permission requirement for showing a nav entry. */
 type NavPermission = { resource: string; action: string };
@@ -70,8 +71,7 @@ const NAV: { section: string; items: Item[] }[] = [
       { label: "Orders", to: "/admin/order-queue", icon: ShoppingBag, permission: { resource: "orders", action: "read" } },
       { label: "Kitchen Display", to: "/admin/kds", icon: ChefHat, permission: { resource: "orders", action: "read" } },
       { label: "Floor Plan", to: "/admin/floor", icon: Armchair, permission: { resource: "orders", action: "read" } },
-      { label: "Reservations", to: "/admin/reservations-new", icon: CalendarCheck, permission: { resource: "orders", action: "read" } },
-      { label: "QR Ordering", to: "/admin/qr-ordering", icon: QrCode, permission: { resource: "tables", action: "read" } },
+      { label: "Reservations", to: "/admin/reservations", icon: CalendarCheck, permission: { resource: "orders", action: "read" } },
     ],
   },
   {
@@ -83,7 +83,7 @@ const NAV: { section: string; items: Item[] }[] = [
   },
   {
     section: "Inventory",
-    items: [{ label: "Stock", to: "/admin/stock-new", icon: Boxes, permission: { resource: "orders", action: "read" } }],
+    items: [{ label: "Stock", to: "/admin/stock", icon: Boxes, permission: { resource: "orders", action: "read" } }],
   },
   {
     section: "Guests",
@@ -99,7 +99,7 @@ const NAV: { section: string; items: Item[] }[] = [
     section: "Online Presence",
     items: [
       // Both entries stay on the Classic pages deliberately: the New Backend versions
-      // (/admin/themes-new, /admin/site-new) only write rms-server's Outlet.themeId/
+      // (/admin/themes, /admin/site) only write rms-server's Outlet.themeId/
       // storefrontSlug — a store the actual public site never reads, since it has no public
       // /site/<slug> rendering route yet. Classic's storefront_sites table is still the only
       // one a real published website is driven by. See AGENTS.md.
@@ -118,16 +118,16 @@ const NAV: { section: string; items: Item[] }[] = [
   {
     section: "Team",
     items: [
-      { label: "Staff", to: "/admin/staff-new", icon: UserCog, permission: { resource: "orders", action: "read" } },
+      { label: "Staff", to: "/admin/staff", icon: UserCog, permission: { resource: "orders", action: "read" } },
       { label: "Shifts & Attendance", to: "/admin/shifts", icon: Clock, permission: { resource: "staff", action: "read" } },
     ],
   },
   {
     section: "System",
     items: [
-      { label: "Outlets", to: "/admin/outlets-new", icon: Store, permission: { resource: "orders", action: "read" } },
+      { label: "Outlets", to: "/admin/outlets", icon: Store, permission: { resource: "orders", action: "read" } },
       { label: "Integrations", to: "/admin/integrations", icon: Puzzle, permission: { resource: "plugins", action: "read" } },
-      { label: "Settings", to: "/admin/settings-new", icon: Settings, permission: { resource: "orders", action: "read" } },
+      { label: "Settings", to: "/admin/settings", icon: Settings, permission: { resource: "orders", action: "read" } },
     ],
   },
 ];
@@ -146,22 +146,23 @@ export function AppSidebar({ collapsed }: { collapsed: boolean }) {
   // opening one collapses whichever was previously open.
   const [openLabel, setOpenLabel] = useState<string | null>(null);
   const { permissions, loaded } = useOryCMSSession();
-  // The sidebar brand swaps to the real business name/logo once an Owner/Administrator sets them
-  // in Settings (POST /api/business-profile, /api/business-profile/logo) — falls back to the
-  // generic "Restaurant & Café OS" mark until then, same as the public menu/storefront header
-  // already does via getBusinessProfile() (orycms/lib/storefront-config.ts).
+  // Restaurant brand name (Tenant) + this outlet's logo, from the one backend; falls back to the
+  // generic "Restaurant & Café OS" mark until they load.
   const [brand, setBrand] = useState<{ name: string; logo: string | null } | null>(null);
 
   useEffect(() => {
     if (!loaded) return;
-    fetch("/api/business-profile", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((body: { success?: boolean; data?: { profile?: { businessName?: string; businessLogo?: string | null } } }) => {
-        if (body?.success && body.data?.profile?.businessName) {
-          setBrand({ name: body.data.profile.businessName, logo: body.data.profile.businessLogo ?? null });
-        }
-      })
-      .catch(() => {});
+    const loadBrand = () =>
+      Promise.all([getTenant(), listOutlets()])
+        .then(([tenant, outlets]) => {
+          const outlet = outlets.find((o) => o.isDefault) ?? outlets[0];
+          setBrand({ name: tenant.businessName, logo: outlet?.businessLogoUrl ?? null });
+        })
+        .catch(() => {});
+    void loadBrand();
+    // Settings announces name/logo changes so the sidebar reflects them without a reload.
+    window.addEventListener(BRAND_UPDATED_EVENT, loadBrand);
+    return () => window.removeEventListener(BRAND_UPDATED_EVENT, loadBrand);
   }, [loaded]);
 
   // Auto-expand parent accordion when current page is one of its children

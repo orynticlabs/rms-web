@@ -131,8 +131,7 @@ export default function PaymentsPage() {
         <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
           <p className="text-sm font-medium">{error}</p>
           <p className="text-[12.5px] text-muted-foreground">
-            This screen talks to restaurant-cafe-backend directly — make sure it's running and
-            that you're signed in.
+            Make sure the backend is running and that you&apos;re signed in.
           </p>
         </div>
       </AppShell>
@@ -141,7 +140,7 @@ export default function PaymentsPage() {
 
   return (
     <AppShell section="Payments">
-      <div className="flex h-full min-h-0 flex-col gap-6 overflow-y-auto pb-6">
+      <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 p-6 lg:p-8">
         <PageHeader
           eyebrow="Finance"
           title="Payments"

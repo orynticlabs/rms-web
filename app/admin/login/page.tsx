@@ -1,9 +1,8 @@
 "use client";
 
-// Signs in with the same catalog identity used on the catalog site (catalog_users), via
-// /api/auth/login — see AGENTS.md "Build order" / "Plan-wise feature gating". Only accounts
-// with an active entitlement for this product can sign in here; everything else (wrong
-// password, unknown account, no entitlement, rate limit) surfaces as the server's message.
+// Signs in against the one backend (rms-server POST /auth/login via the same-origin
+// /api/backend proxy), which sets the restro_session cookie for this origin. The forgot-password
+// flow uses the same backend's /auth/password/* endpoints. Server messages are shown as-is.
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import Image from "next/image";
@@ -16,8 +15,6 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { onAutofillSync } from "@/lib/utils";
-import { desktopLogin } from "@/lib/backend-api";
-import { isDesktopApp } from "@/lib/desktop";
 
 const highlights = [
   {
@@ -100,7 +97,7 @@ function LoginForm() {
     setError(null);
     setIsSubmitting(true);
     try {
-      const res = await fetch("/api/auth/forgot-password", {
+      const res = await fetch("/api/backend/auth/password/forgot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: resetEmail }),
@@ -138,7 +135,7 @@ function LoginForm() {
     setError(null);
     setIsSubmitting(true);
     try {
-      const res = await fetch("/api/auth/forgot-password/verify", {
+      const res = await fetch("/api/backend/auth/password/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: resetEmail, otp }),
@@ -169,7 +166,7 @@ function LoginForm() {
     setError(null);
     setIsSubmitting(true);
     try {
-      const res = await fetch("/api/auth/reset-password", {
+      const res = await fetch("/api/backend/auth/password/reset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: resetEmail, otp, newPassword }),
@@ -220,7 +217,7 @@ function LoginForm() {
     setError(null);
     setIsSubmitting(true);
     try {
-      const res = await fetch("/api/auth/login", {
+      const res = await fetch("/api/backend/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: emailValue, password: passwordValue }),
@@ -231,16 +228,6 @@ function LoginForm() {
         setIsSubmitting(false);
         return;
       }
-
-      // Additive, best-effort: acquires a JWT from the NestJS backend for direct (non-cookie)
-      // calls. Not gated on isDesktopApp() — POS/Billing/Payments/Floor-Plan screens call
-      // restaurant-cafe-backend directly from any admin session, Electron or a plain dev
-      // browser tab, so every login needs this token attempt regardless of shell. Never blocks
-      // or fails the real (cookie) login above — see orycms/lib/backend-api.ts and the plan's
-      // "Stage: Electron <-> Next.js <-> NestJS integration".
-      await desktopLogin(emailValue, passwordValue, isDesktopApp() ? "Electron Admin" : "Web Admin").catch((err) => {
-        console.warn("Backend (JWT) login did not complete — web session is unaffected:", err);
-      });
 
       redirectAfterLogin();
     } catch {

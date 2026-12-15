@@ -13,7 +13,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, ImageOff, Pencil, Plus, Search, Settings2, Trash2, Utensils } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageOff, Pencil, Plus, Search, Settings2, Share2, Trash2, Utensils } from "lucide-react";
+import { MenuShareDialog } from "@/components/menu/MenuShareDialog";
 import { AppShell } from "@/components/dashboard/AppShell";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,7 @@ export default function CatalogPage() {
   const [page, setPage] = useState(1);
 
   const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [groupsOpen, setGroupsOpen] = useState(false);
 
   // Fetches every product directly (GET /products) rather than looping listProductsInCategory
@@ -107,7 +109,7 @@ export default function CatalogPage() {
             <Utensils className="h-5 w-5 text-muted-foreground" />
           </div>
           <p className="mt-2 text-[13.5px] font-medium">{error}</p>
-          <p className="max-w-sm text-[12.5px] text-muted-foreground">This screen talks to restaurant-cafe-backend directly — make sure it&apos;s running and that you&apos;re signed in.</p>
+          <p className="max-w-sm text-[12.5px] text-muted-foreground">Make sure the backend is running and that you&apos;re signed in.</p>
         </div>
       </AppShell>
     );
@@ -115,12 +117,14 @@ export default function CatalogPage() {
 
   return (
     <AppShell section="Menu Items">
+      <MenuShareDialog open={shareOpen} onOpenChange={setShareOpen} />
       <div className="mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8">
         <PageHeader
           eyebrow="Menu"
           title="Catalog"
-          description="Categories, products, variants and modifier groups — from the new POS backend."
+          description="Categories, products, variants and modifier groups."
           actions={[
+            { label: "Share menu", icon: Share2, onClick: () => setShareOpen(true) },
             { label: "Modifier groups", icon: Settings2, onClick: () => setGroupsOpen(true) },
             { label: "Categories", icon: Settings2, onClick: () => setCategoriesOpen(true) },
             { label: "Add item", icon: Plus, variant: "primary", onClick: () => router.push("/admin/catalog/items/new") },
