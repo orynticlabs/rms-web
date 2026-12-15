@@ -8,6 +8,7 @@ import {
   LogOut,
   PanelLeft,
   Plus,
+  PlusSquare,
   Search,
   Settings,
   Workflow,
@@ -46,22 +47,27 @@ import { getDesktopBridge } from "@/lib/desktop";
 import { Badge } from "@/components/ui/badge";
 import { Monitor } from "lucide-react";
 
+// Kept in sync with AppSidebar.tsx's NAV — this is a second, independent entry point to the same
+// pages, so when a screen migrates from a Classic route to its New Backend replacement there (per
+// that file's "Sidebar convention"), the same route change belongs here too, or this command
+// palette silently reopens the old page the sidebar itself no longer links to.
 const searchGroups = [
   {
     heading: "Navigate",
     items: [
       { label: "Overview", route: "/admin", icon: Workflow, shortcut: "G O" },
-      { label: "Orders", route: "/admin/orders", icon: ShoppingBag, shortcut: "G R" },
-      { label: "Kitchen Display", route: "/admin/kitchen", icon: ChefHat, shortcut: "G K" },
-      { label: "Menu Items", route: "/admin/menu", icon: UtensilsCrossed, shortcut: "G M" },
-      { label: "Settings", route: "/admin/settings", icon: Settings, shortcut: "G S" },
+      { label: "Orders", route: "/admin/order-queue", icon: ShoppingBag, shortcut: "G R" },
+      { label: "Kitchen Display", route: "/admin/kds", icon: ChefHat, shortcut: "G K" },
+      { label: "Catalog", route: "/admin/catalog", icon: UtensilsCrossed, shortcut: "G M" },
+      { label: "Add Item", route: "/admin/catalog/items/new", icon: PlusSquare, shortcut: "G A" },
+      { label: "Settings", route: "/admin/settings-new", icon: Settings, shortcut: "G S" },
     ],
   },
   {
     heading: "Shortcuts",
     items: [
-      { label: "Reservations today", route: "/admin/reservations", icon: CalendarCheck, shortcut: "R T" },
-      { label: "Low-stock ingredients", route: "/admin/inventory", icon: Boxes, shortcut: "I L" },
+      { label: "Reservations today", route: "/admin/reservations-new", icon: CalendarCheck, shortcut: "R T" },
+      { label: "Low-stock ingredients", route: "/admin/stock-new", icon: Boxes, shortcut: "I L" },
       { label: "Billing & GST", route: "/admin/billing", icon: CreditCard, shortcut: "B G" },
     ],
   },
@@ -223,7 +229,7 @@ export function Topbar({
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button className="ml-1 rounded-full">
-                  <Avatar className="h-8 w-8 border border-border">
+                  <Avatar className="h-8 w-8 border border-brand-orange">
                     {user?.id && <AvatarImage src={user.avatarUrl ?? oryCMSAvatarUrl(user.id)} alt="" />}
                     <AvatarFallback className="bg-gradient-to-br from-chart-3 to-chart-4 text-[11px] font-semibold text-white">
                       {initials}

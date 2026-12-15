@@ -117,7 +117,7 @@ export default function RecipesPage() {
 
   return (
     <AppShell section="Recipes & Costing">
-      <div className="mx-auto max-w-[1100px] space-y-6 p-6 lg:p-8">
+      <div className="mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8">
         <PageHeader
           eyebrow="Inventory"
           title="Recipes & Costing"

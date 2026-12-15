@@ -2,6 +2,7 @@ import { withTenant } from "./tenant-db";
 import { ORDER_SELECT } from "./order-select";
 import { resolveQrWith } from "./table-qr";
 import { openSessionWith } from "./table-sessions";
+import { deductStockWith, restockWith } from "./inventory";
 
 // restaurant_cafe_management_os.{orders,order_items} — see scripts/migrations/005_orders.sql
 // and AGENTS.md "Per-product schema + RLS". Orders are created from the PUBLIC storefront (no
@@ -131,6 +132,15 @@ export async function placeOrder(tenantId: string, input: PlaceOrderInput): Prom
       );
     }
 
+    // Real-time stock: take the recipe-linked ingredients out of stock the instant this order
+    // is placed, in the SAME transaction, so a failed deduction rolls the whole order back too.
+    await deductStockWith(
+      client,
+      tenantId,
+      orderId,
+      lines.map((l) => ({ menuItemId: l.menuItem.id, quantity: l.quantity })),
+    );
+
     const res = await client.query(`${ORDER_SELECT} WHERE o.id = $1`, [orderId]);
     return res.rows[0];
   });
@@ -138,16 +148,19 @@ export async function placeOrder(tenantId: string, input: PlaceOrderInput): Prom
 }
 
 export async function updateOrderStatus(tenantId: string, orderId: string, status: OrderStatus): Promise<void> {
-  await withTenant(tenantId, (client) =>
-    client.query(
+  await withTenant(tenantId, async (client) => {
+    await client.query(
       `UPDATE restaurant_cafe_management_os.orders
           SET status = $3, updated_at = now(),
               preparing_at = CASE WHEN $3 = 'preparing' THEN COALESCE(preparing_at, now()) ELSE preparing_at END,
               ready_at     = CASE WHEN $3 = 'ready' THEN COALESCE(ready_at, now()) ELSE ready_at END
         WHERE id = $1 AND tenant_id = $2`,
       [orderId, tenantId, status],
-    ),
-  );
+    );
+    // Cancelling an order means the kitchen never actually used what was deducted for it —
+    // give it back, same transaction, so stock stays real-time either direction.
+    if (status === "cancelled") await restockWith(client, tenantId, orderId);
+  });
 }
 
 /** Tickets still in the kitchen (new / preparing / ready), oldest first — the KDS queue. */

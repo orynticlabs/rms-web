@@ -69,7 +69,7 @@ export default function CampaignsPage() {
 
   return (
     <AppShell section="Campaigns">
-      <div className="mx-auto max-w-[1000px] space-y-6 p-6 lg:p-8">
+      <div className="mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8">
         <PageHeader
           eyebrow="Guests"
           title="Campaigns"

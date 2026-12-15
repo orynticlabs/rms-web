@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/session";
 import { getTenantPool } from "@/lib/tenant-db";
-import { isCloudinaryConfigured, uploadAvatar, deleteAvatar } from "@/lib/cloudinary";
+import { isImageKitConfigured, uploadAvatar, deleteAvatar } from "@/lib/imagekit";
 import { StepTimer } from "@/lib/request-log";
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5MB
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Please sign in." } }, { status: 401 });
   }
 
-  if (!isCloudinaryConfigured()) {
+  if (!isImageKitConfigured()) {
     timer.log("POST /api/profile/avatar", 503);
     return NextResponse.json(
       { success: false, error: { code: "STORAGE_NOT_CONFIGURED", message: "Photo storage isn't configured." } },
@@ -78,7 +78,7 @@ export async function DELETE() {
     return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Please sign in." } }, { status: 401 });
   }
 
-  if (isCloudinaryConfigured()) {
+  if (isImageKitConfigured()) {
     await deleteAvatar(user.id).catch(() => {});
   }
 

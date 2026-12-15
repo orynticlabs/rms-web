@@ -14,6 +14,233 @@ earlier stages — this product no longer talks to a shared Neon DB for identity
 migration `009_local_identity.sql` and the plan's "Stage: Electron ↔ Next.js ↔ NestJS
 integration"). Treat the plan file as ground truth over this document until it's rewritten.
 
+## Two backends coexist right now — check this table before touching any admin screen
+
+`restaurant-cafe-backend` (NestJS, `../rms-server`) is being built out as this app's real backend,
+one admin screen at a time (see the plan file's "Module 01"/"Module 02" stages onward) — but most
+of the app still runs on this repo's own Next.js API routes + local Postgres
+(`restaurant_cafe_management_os` schema, described below). **Check which backend a screen is on
+before changing it** — the two have completely different data models (this repo's single shared
+DB + RLS-by-`tenant_id` vs. the new backend's one physical database per tenant + Tenant/Outlet/
+User/RBAC) and are not interchangeable.
+
+**Port gotcha, bit us once, check first if `localhost:3002` shows raw JSON instead of the app**:
+this app's dev server must be on `3002` and rms-server's on `3010` — if `rms-server/.env`'s `PORT`
+ever gets set to `3002` by mistake, the backend can end up claiming the frontend's port, and a
+browser hitting `http://localhost:3002/` gets the backend's bare `{"success":false,"error":
+{"code":"NOT_FOUND",...}}` 404 envelope instead of the Next.js app (which would otherwise redirect
+`/` → `/admin` via `proxy.ts`, this version of Next.js's renamed `middleware.ts`). Fix: confirm
+`rms-server/.env` has `PORT=3010`, kill whatever's actually bound to 3002 (`lsof -i :3002
+-sTCP:LISTEN`), restart this app's `npm run dev`, and check for a *stale* Next dev process left
+over from an old port — `lsof -p <pid> -a -i -sTCP:LISTEN -P` on the real PID, not just trusting
+that its current `package.json` `-p` flag reflects what it was actually started with.
+
+**"Please sign in" on every New Backend screen, even though the real (cookie) login works fine**:
+`orycms/lib/backend-api.ts`'s Bearer-JWT session used to be page-lifetime in-memory ONLY for a
+plain browser tab (by design, back when only POS/Billing used this client) — any reload, typed
+URL, or new tab wiped it, forcing a fresh login every time. Now that a dozen+ screens depend on
+it surviving normal navigation, the refresh token persists to `localStorage`
+(`restro-desktop-refresh-token`) for a plain browser tab, same as the Electron bridge persists it
+to disk — `getStoredRefreshToken`/`storeRefreshToken`/`clearStoredRefreshToken`. If this
+regresses, check those three functions haven't reverted to the old memory-only variable. A user
+who was already mid-session before this fix shipped needs exactly one more fresh login (through
+the real `/admin/login` form, not a direct URL) to get a refresh token actually written to
+localStorage — after that it survives for the refresh token's full 60-day TTL.
+
+**Same "Please sign in" persisted even in the Electron app** (where the bridge, not
+localStorage, is responsible) — root cause: `electron/main.ts`'s `restro-desktop:get-token`/
+`set-token` IPC handlers used to silently no-op (return null/false, no error anywhere) whenever
+`safeStorage.isEncryptionAvailable()` was false — an unsigned dev build, no unlocked Keychain/
+credential vault, a Linux box with no keyring daemon. The token genuinely never reached disk, so
+every relaunch needed a fresh login that never actually stuck. Fixed by falling back to a
+plain-text file (prefixed `RESTRO1:` so `get-token` can tell it apart from an encrypted one) when
+encryption isn't available — strictly worse security than encrypted storage, but still
+local-disk-only, and it means the session can no longer silently fail to persist at all.
+
+### Migration checklist — update this, not just memory, every time a screen moves
+
+**Frontend/backend architecture audit (2026-12-13)** — full audit of all 42 admin screens (17 New
+Backend, 25 Classic) for backend logic leaking into rms-web. Findings: no direct DB/Prisma access
+in any New Backend screen, no duplicated pricing/tax/stock math (all confirmed server-authoritative
+earlier this session), no mock data in New Backend screens. **Two real findings, both fixed**:
+`/admin/insights` was reducing raw `listBills()` output into sales/AOV/top-items in the browser,
+and `/admin/guests` was grouping raw `listOrders()` into customer segments (regulars/new/lapsed)
+in the browser — both are real business decisions, not presentation. Moved to
+`BillingService#getSummary` (`GET /outlets/:id/reports/summary?range=`) and
+`OrdersService#listCustomers` (`GET /outlets/:id/customers`) respectively; the frontend now only
+renders server-computed results. Verified live against hand-calculated expectations (₹1000 sales,
+2 orders, ₹500 AOV, correct segment assignment) matching exactly. Classic screens (25) are
+unaudited for this concern on purpose — they're pre-migration by design, already tracked below,
+not a surprise finding.
+
+**On the new backend (rms-server), verified live:**
+- [x] `/admin/pos` — Order-taking (Catalog/Orders, Module 02)
+- [x] `/admin/billing` — GST billing, payments, discount entry (Module 02)
+- [x] `/admin/kds` — Kitchen Display, incl. station config + product routing (Module 02 Phase 3)
+- [x] `/admin/floor` — Floor Plan, incl. floor/area/table creation + transfer/merge/split (Module 01)
+- [x] `/admin/payments` — Cashier shift open/close, per-payment refunds
+- [x] `/admin/order-queue` — Orders (status progression, cancel, void item with reason)
+- [x] `/admin/catalog` — Menu Items + Categories + Modifiers & Combos (one screen, one backend module)
+- [x] `/admin/guests` — Customers, derived from Order customerName/customerPhone (same approach
+      as the old schema's analytics.ts — no dedicated Customer model here either)
+- [x] `/admin/insights` — Overview + Reports combined (sales/orders/AOV/top items from paid Bills,
+      Today/7D/30D range). Narrower than the old dashboard on purpose: no sales-trend chart, no
+      vs-yesterday delta, no kitchen avg-prep-time, no low-stock (inventory doesn't exist here)
+- [x] `/admin/outlets-new` — Outlets (create/edit, set default, deactivate/reactivate) — a
+      genuinely different multi-outlet concept than the old schema has at all
+- [x] `/admin/profile-new` — Profile, deliberately read-only (name/email from the login/refresh
+      response's `user` object, via `getCurrentBackendUser()` in backend-api.ts — there's no
+      guarded "me" endpoint on this backend: `GET /auth/me` is cookie-only, not reachable from the
+      Bearer-JWT client, and no PATCH endpoint to change name/email/password exists yet either).
+      Reached via the Topbar user menu, not the sidebar (same as the old `/admin/profile`)
+- [x] `/admin/reservations-new` — Reservations. **First List-2 item**: no backend existed for this
+      at all — added a real `Reservation` model end to end (rms-server's `prisma/business/
+      schema.prisma`, `src/reservations/`, registered in `app.module.ts`), ported from the old
+      schema's `reservations` table (same fields/status/source vocabulary, `no_show` not
+      `no-show`). No new permission key — every action here is an everyday staff action, same
+      tier as order status updates. Discovered and documented a real gotcha while doing this: the
+      committed `prisma/business/migrations/*.sql` is stale and NOT what provisions a real tenant
+      database — `TenantDatabaseService` replays `prisma/business-tenant-template/01_init.sql` +
+      `02_rls.sql` instead, so a schema change needs editing BOTH `schema.prisma` and the template
+      SQL files, or it silently never reaches a real tenant. See rms-server's AGENTS.md
+- [x] `/admin/stock-new` — Ingredients + Categories + Recipes (combined, one screen, one backend
+      module — same reasoning as Catalog). New `IngredientCategory`/`Ingredient`/
+      `ProductIngredient`/`StockMovement` models, outlet-scoped, ported from the old schema's
+      ingredients/menu_item_ingredients/stock_movements tables. Stock deducts automatically when
+      an order is placed and restores on cancel — wired directly into `OrdersService.createOrder`/
+      `updateStatus` in the SAME transaction, ported from the old frontend's deductStockWith/
+      restockWith. Verified live: placed a real order, watched stock drop by exactly the recipe
+      amount, cancelled it, watched it restore exactly — not just CRUD-tested in isolation.
+      **Suppliers & POs deliberately NOT included** — the old schema's own `/admin/suppliers` is
+      itself frontend-only mock data with no backend at all, so there's nothing real to port yet
+- [x] `/admin/staff-new` — Staff + Roles & permissions (combined, one screen). Built on the real
+      `User`/`Role`/`Permission`/`RolePermission`/`UserOutletRole` RBAC tables that already lived
+      in rms-server's shared auth database (seeded via `scripts/seed-permissions.mjs`) but had no
+      invite/assign controller — these aren't per-tenant business-DB tables, so no template SQL
+      changes were needed here, just `src/staff/`. New `staff:manage` permission (admin-tier,
+      same as `catalog:manage`/`outlets:manage`). Real gotcha hit and fixed: `outlets` has RLS —
+      a direct `prisma.outlet.findFirst` with no `withTenant` silently returned null instead of
+      the real row (RLS filtering, not a real 404), caught by testing against a live tenant.
+      Genuinely more capable than the old schema's real equivalent (`/admin/roles` — NOT the mock
+      `/admin/staff`): granular per-permission roles instead of one unenforced flat role string,
+      and removal is blocked outright if it would leave an outlet with no Owner at all. Verified
+      live: invited a real staff member, confirmed they could actually log in with the password
+      set for them, removed them, and confirmed the last-owner safeguard blocks removing the only
+      Owner. **Shifts & Attendance deliberately NOT included** — no backend anywhere, old schema's
+      own version is mock too, same situation as Suppliers & POs
+- [x] `/admin/settings-new` + `/admin/themes-new` + `/admin/site-new` — Business Settings,
+      Website Themes, and My Website (three screens, one backend extension). The old schema's
+      `business_profile` was one flat tenant-scoped row with no outlet concept; those fields
+      (legal name, business email, website, PAN, business type, logo URL) now live directly on
+      rms-server's `Outlet` — same reasoning GSTIN/FSSAI/address/phone already use ("a real
+      license/address is issued per physical premises"). Added `themeId` and `storefrontSlug`/
+      `storefrontStatus` to `Outlet` too, ported from the old schema's `storefront_sites` table,
+      now per-outlet. These are shared-auth-database fields (not per-tenant business-DB), applied
+      via `prisma db push` + a hand-reconciled migration folder, not `prisma migrate dev`
+      (interactive-only, unusable non-interactively here) — **migration history is not perfectly
+      in sync as a result; re-run `prisma migrate diff` properly before any production deploy**.
+      Theme *content* is unchanged — the same real local `orycms/themes` package library (14 real
+      themes) the old `/admin/themes` already uses; this only records which one an outlet picked.
+      Verified live: edited and saved real business-identity fields (confirmed via direct API
+      read after the UI save), selected a theme and watched it show "Active", and provisioned a
+      storefront slug with both the invalid-format and already-taken-by-another-outlet guards
+      confirmed working. **The public `/site/<slug>` rendering page is deliberately NOT built**
+      — it needs a real no-auth public surface this backend doesn't have yet, same open item as
+      "public customer-facing routes" below; this pass is the real, working admin half only, not
+      a mock of the public side
+
+**Still old schema (this repo's own Postgres) — backend for these already exists in rms-server
+(Catalog/Orders/Floor-plan modules), just needs a new screen, same pattern as the six above:**
+- [ ] Kitchen Display (old `/admin/kitchen` — superseded in practice by `/admin/kds`, but still
+      real/live; decide later whether to formally retire it)
+- [ ] Tables (old `/admin/tables` — superseded in practice by `/admin/floor`, same note)
+- [x] QR Ordering (admin side) — generate/regenerate/pause/resume per-table QR codes, now built
+      into `/admin/floor`'s table dialog (`TableQrCode`, Module 01). **Real gap found, not yet
+      closed**: unlike the old schema (where a QR's token IS the customer's credential —
+      `/api/public/table`/`/api/public/orders` resolve it directly, no login), this backend's
+      *only* customer-facing surface is `src/frontstore/` (`FrontstoreController`), which requires
+      an `x-api-key` (`ApiCredential`) and a raw `tableId` the caller must already know — it never
+      reads a `TableQrCode.token` at all. So generated QR codes can be printed and tracked
+      (scan count, pause, regenerate) but **scanning one does not yet let a customer order
+      anything** — that needs a new public endpoint that resolves a bare token to tenant+table,
+      parallel to the old schema's `/api/public/table`. Flagging this rather than overstating
+      parity with the old QR Ordering page.
+- [x] `/admin/catalog` — Menu Items + Categories + Modifiers & Combos, combined into one screen
+      since they're one Catalog module on the backend (categories, products with variants, and
+      reusable modifier groups attachable to any product)
+- [ ] Integrations
+- [ ] Every public customer-facing route (public menu, public ordering) — Catalog/Orders backend
+      already exists; these just need a public (no-auth) equivalent of the Frontstore API, see
+      `src/frontstore/` for the existing minimal menu-read/order-create surface
+
+**Still old schema — no backend module exists in rms-server at all yet. Moving any of these means
+designing and building a real new module first (schema + service + controller + RLS/outlet-scoping,
+same shape as `src/floor-plan/` or `src/catalog/`), not just a new screen:**
+- [ ] Shifts & Attendance — time-clock in/out has no backend anywhere (old schema's own
+      `/admin/shifts` is frontend-only mock data too, same situation as Suppliers & POs)
+- [ ] Loyalty, Feedback, Campaigns, WhatsApp — **Planned – Not Started.** No CRM/marketing
+      domain exists in rms-server. Explicitly deferred to a later phase per the user's own
+      instruction (2026-12-13) — no partial implementation, database tables, APIs, or mock
+      screens for these until that phase starts. Priority right now is stabilizing the existing
+      migration, not starting new modules
+- [ ] Voice announcements, AI features (menu description/ingredients/photo analysis, dashboard
+      insights) — these are orthogonal to the tenancy model and could move independently, but
+      nothing in rms-server wraps NeevCloud/any LLM provider today
+
+**Known structural gap, not yet addressed, independent of the checklist above**: rms-web's local
+accounts and rms-server's tenants are still linked only by an operator typing the same email/
+password into two login forms — no real foreign key. Fine for internal verification; needs solving
+before any of this is customer-facing.
+
+**Sidebar convention changed 2026-12-13** — the old pattern (keep both the old-schema page and the
+new-backend page in the nav, labeled "Classic"/"New Backend") was removed per explicit user
+request: it read as confusing duplication once most of the migration was done. `AppSidebar.tsx`'s
+`NAV` is now flat again, one link per feature, pointing at whichever page is actually more
+complete — almost always the New Backend route now. **The old-schema pages still exist on disk
+and still work** (nothing was deleted) — they're just unlinked from the sidebar. One deliberate
+exception: **My Website still points at the Classic page (`/admin/site`)**, not `/admin/site-new`,
+because the New Backend version only saves a slug — it has no public `/site/<slug>` rendering
+route yet, so Classic is still the only one that produces a working public website. If a
+customer's real pre-existing data lives only in an old-schema screen that's no longer linked
+(e.g. a Classic reservation made before this change), it still exists in the database and the
+page itself still renders — it's just not reachable from the nav until someone types the URL
+directly.
+
+**When you add a new screen against the new backend** (continuing the one-at-a-time migration):
+1. **New route, never replace an old-schema page** — the old pages have real data and no migration
+   path onto the new backend's models yet. Add the new route, then **replace** the old sidebar
+   entry's `to` with the new route (per the convention above) rather than adding a second entry —
+   unless the new page is still missing real capability the old one has (see the My Website
+   exception), in which case leave the old entry pointing at the old page instead.
+2. **Reuse `orycms/lib/pos-api.ts`**, not `orycms/lib/client-api.ts` — the new backend is
+   cross-origin + Bearer JWT (`orycms/lib/backend-api.ts`), not same-origin cookie. Add the new
+   domain's types + thin `backendApi()` wrappers there, matching the existing slices' style
+   exactly (Outlets/Catalog/Orders/Billing/Payments/Kitchen/Floor-plan).
+3. **Reuse the outlet-bootstrap pattern** already written in `app/admin/pos/page.tsx` (`listOutlets()`
+   → pick the default, or the first → show a switcher only if there's more than one) rather than
+   re-deriving it.
+4. **Don't trust this file's Prisma schema field names from memory** — read the real
+   `../rms-server/prisma/business/schema.prisma` model and the controller's actual route/body
+   shape before wiring a client call. Field names have genuinely diverged from what you'd guess
+   (e.g. `OrderItem.productName`, not `.name`; `Order.tableSessionId` has no Prisma relation to
+   `TableSession` at all — resolving a table label needs a separate batched lookup, see
+   `rms-server/src/kitchen/tickets.service.ts#attachTableLabels` for the pattern).
+5. **Verify live against a real throwaway tenant, every time** — `../rms-server/scripts/
+   create-admin-user.mjs <email> <password> ["Business" "Owner"]` bootstraps a Tenant+Outlet+User,
+   but does **not** provision that tenant's physical business database (`Tenant.businessDatabaseName`
+   stays `null`) — any Catalog/Orders/Kitchen/Floor-plan call will 500 until you also call
+   `TenantDatabaseService.provisionTenantDatabase()` and set `businessDatabaseName` on the tenant
+   yourself (a one-off script, not a documented CLI step today — this is a real gap, not a
+   misunderstanding). Run `scripts/seed-permissions.mjs` at least once per database too, or the new
+   user has no "Owner" role and every permission-gated write 403s. Clean up afterward: delete the
+   tenant (cascades outlet/user/everything in the auth DB) **and** drop the physical business
+   database (`DROP DATABASE`, after `pg_terminate_backend`-ing any lingering connection from the
+   running server's own Prisma pool) — deleting only the tenant row leaves an orphaned database.
+6. **Update the table above and this checklist** in the same change that adds the screen — this
+   section exists specifically so the next person (or the next you) doesn't have to re-discover
+   the current state of the migration from scratch, the way establishing it the first time took
+   three separate investigations in one session.
+
 This app is a UI shell cloned from OryCMS's admin components (`orycms/`). It is one of several
 products sold through the catalog (`../catalog`, `product_slug: "restaurant-cafe-management-os"`).
 It talks to **two separate Postgres databases, for two separate things** — see "Database" and
@@ -128,10 +355,20 @@ queries can't leak another's rows.
 
 ## Storefront auto-configuration
 
-Spec: the Notion "Feature Catalogue — Plans & Dashboards" doc (Website / Storefront rows).
-Engine: `orycms/lib/storefront-config.ts#resolveStorefront(tenantId)`, run on **every**
-storefront request, so nothing is ever "published" or stale. It has no settings of its own. It
-derives the site from data the tenant already entered, in this precedence (later layers win):
+**Corrected 2026-12-15** — this section previously documented an entire plan-tier gating layer
+(`orycms/lib/plan-features.ts#storefrontEntitlements`, `orycms/lib/storefront-plan.ts
+#applyPlanToStorefront`, a `STOREFRONT_FEATURES`/`PlanFeatureMatrix` table, a theme library "locked
+behind your plan" UI, a "Preview on plan" switcher, `AutoConfigDecision`-via-`autoConfig`) that does
+**not exist anywhere in this codebase**. Neither file exists; `grep -r applyPlanToStorefront`
+repo-wide returns nothing. `orycms/lib/theme-plans.ts`'s own header comment confirms this was
+removed along with the Neon/catalog identity layer: **every installed theme is available to every
+tenant today, with no plan-tier restriction at all.** If you're reading old context (a plan,
+memory, a stale doc) that assumes this gating exists, it doesn't — treat rebuilding it as a new
+feature to design and confirm with the user, not a bug to restore.
+
+Engine: `orycms/lib/storefront-config.ts#resolveStorefront(tenantId)`, run on **every** storefront
+request, so nothing is ever "published" or stale. It has no settings of its own. It derives the
+site from data the tenant already entered, in this precedence (later layers win):
 
 1. **Theme package defaults** (`themes/<id>`).
 2. **Catalog theme studio content** (`catalog_storefronts`, Neon): colors, hero copy, gallery.
@@ -143,62 +380,25 @@ derives the site from data the tenant already entered, in this precedence (later
    | opening hours | `business_profile.business_hours`, parsed on newline/`;` and the first `": "` |
    | `settings.menu` | available `menu_items` (`toThemeMenuItems`) |
    Empty fields are skipped, so studio content stays until real data exists.
-4. **Plan gates, applied last.** Entitlements are in `orycms/lib/plan-features.ts#storefrontEntitlements`.
-   The reshaping is in `orycms/lib/storefront-plan.ts#applyPlanToStorefront`, which is pure and has
-   only type imports, so you can run it with plain `node file.mts`:
-   | | 1: Basic ₹799 | 2: Pro ₹1,499 | 3: Growth ₹2,999 | 4: Custom |
-   |---|---|---|---|---|
-   | Layout | **one-page**: home only, gallery section removed, opening hours added | multi-page | multi-page | multi-page |
-   | Reservations / booking page | removed (page, `reservation-form`, `cta-banner`, hero secondary CTA) | ✓ | ✓ | ✓ |
-   | Hours on home + navbar hours/phone strip (`showTopBar`) | off | off | ✓ when hours or phone exist | ✓ when hours or phone exist |
-   | Menu items shown (site + `/menu`) | 150 | 500 | 2,000 | no cap |
-   | Ordering | takeaway | + dine-in / table QR | + dine-in / table QR | + dine-in / table QR |
-   | "Developed by Oryntic Labs" credit | shown | shown | shown | removed |
-   The sources are the Notion matrix plus the catalog copy: "one-page landing" on Basic, "multi-section"
-   from Pro, "local contact, hours and offers" on Growth. The menu caps come from the doc's limits table.
-   On a one-page site, theme links to removed pages scroll to the matching section instead
-   (`app/site/[slug]/StorefrontView.tsx`, `SECTION_FOR_PAGE`). Only Hearth-registry navbars render
-   `showTopBar`; other themes ignore it.
-   **Theme ↔ plan is owned by OryCMS, not this app.** Oryntic Labs assigns themes to plans in the
-   OryCMS Theme Hub (`orycms_theme_plans`). The admin **Website Themes** page (`app/admin/themes`,
-   `GET /api/themes`, `orycms/lib/theme-plans.ts`, `db.ts#listRestaurantThemePlans`) reads those
-   rows live and shows each theme as one of: on your plan, your theme, locked behind the cheapest
-   plan that includes it, or not available. It also shows a per-plan filter with counts. It never
-   writes assignments. Theme *selection* happens in the catalog studio, which enforces the same
-   rows. If a tenant downgrades below their current theme's plan, the site keeps rendering it
-   (degrade, don't crash) and the admin page shows a warning.
-   The catalog copy promises 40 / 70 / 100 themes per plan, but only 14 are installed today.
-   The same admin pages also show **what a website includes on each plan**:
-   - `STOREFRONT_FEATURES` in `plan-features.ts` holds the features, worded as the Notion rows.
-   - The library page renders them as a matrix (`PlanFeatureMatrix`).
-   - The theme detail page has a "Preview on plan" switcher that runs `applyPlanToStorefront`, the
-     same function the live site uses.
 
-   Rows backed by `storefrontEntitlements` are derived from it, never restated. Rows with no
-   backend yet (reservation log, coupons, feedback, loyalty) carry the doc's values with status
-   `soon`. When you build one, change its row to derive from a real entitlement and set it to `live`.
-   An inactive or missing entitlement resolves to tier 1: the site still renders, downgraded.
+That's the whole precedence chain today — there is no 4th, plan-gated layer.
 
-Every step records an `AutoConfigDecision`, which the owner sees on `/admin/site`.
+**Theme selection**: the admin **Website Themes** page (`app/admin/themes`, `GET /api/themes`) lists
+all 14 installed themes with no lock/plan state — just "your theme" on the one currently selected.
+`orycms/lib/theme-plans.ts` is read-only infrastructure left over from the removed OryCMS Theme Hub
+integration and currently has nothing to read (no plan assignment rows exist to show).
 
-**Endpoints:** `GET /api/site` (session) returns `autoConfig { planName, entitlements, decisions }`.
-`GET /api/public/storefront/<slug>` (public) returns `themeId, pages, features, orderUrl, config` and
-**deliberately omits** `planName`/`decisions`. Keep it that way.
+Every step records an `AutoConfigDecision` (brand/hours/menu overlays actually applied — not plan
+decisions), which the owner sees on `/admin/site`.
+
+**Endpoints:** `GET /api/site` (session) returns `{ site, eligible, businessName, theme, nextSlug,
+decisions }` — no `autoConfig`/`planName`/`entitlements` wrapper. `GET /api/public/storefront/<slug>`
+(public) returns `{ themeId, pages, orderUrl, config }` — no `features`/`planName`/`decisions`.
 
 **Table QR codes:** print `/menu/<tenantId>?table=<label>` (label `^[A-Za-z0-9][A-Za-z0-9 -]{0,19}$`).
-On a plan with QR table ordering, this opens checkout locked to dine-in at that table, and the order
-stores `orders.table_label` (`scripts/migrations/006_order_table_label.sql`). `POST /api/public/orders`
-re-checks the plan and returns 403 `DINE_IN_NOT_AVAILABLE` otherwise.
-
-**Known conflicts (unresolved, product decision needed):**
-- The Notion doc names the tiers Starter ₹799 / **Growth ₹1,499 / Pro ₹2,999** / Enterprise. The live
-  catalog sells Basic ₹799 / **Pro ₹1,499 / Growth ₹2,999** / Custom. `planTier()` maps by **price,
-  using the live catalog names**, because `catalog_user_products.plan_name` stores those. If the plans
-  are renamed, migrate the stored `plan_name` values too.
-- The catalog's Basic plan copy promises a "basic reservation request log" and "QR order intake where
-  configured", but the doc gates both to tier 2+. The code follows the doc. Update one side so they
-  match (see "Plan-wise feature gating" rule 1).
-- Coupons, loyalty and feedback appear in the doc but have no backend yet, so they are not auto-configured.
+This opens checkout locked to dine-in at that table, and the order stores `orders.table_label`
+(`scripts/migrations/006_order_table_label.sql`). There is no plan re-check on this path today —
+see the correction note above.
 
 ## Public menu & sharing
 
@@ -356,3 +556,21 @@ differently. When adding or changing a feature, follow this direction:
 - Never let this app's feature-gating config drift from `../catalog`'s pricing/feature copy without
   updating both.
 - Never add a new DB table/column for plan scoping without going through the migration flow above.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

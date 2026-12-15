@@ -49,7 +49,7 @@ const ATTENDANCE_STYLE: Record<AttendanceRow["status"], string> = {
 export default function ShiftsPage() {
   return (
     <AppShell section="Shifts & Attendance">
-      <div className="mx-auto max-w-[1100px] space-y-6 p-6 lg:p-8">
+      <div className="mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8">
         <PageHeader eyebrow="Team" title="Shifts & Attendance" description="This week's roster and today's check-ins." />
 
         <div>

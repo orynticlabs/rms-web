@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/session";
 import { getTenantPool } from "@/lib/tenant-db";
+import { BIO_MAX_CHARS } from "@/lib/ai-summarize";
 import { StepTimer } from "@/lib/request-log";
 
 // Updates the signed-in user's own row in restaurant_cafe_management_os.users — no RLS on that
@@ -28,16 +29,27 @@ export async function PATCH(request: Request) {
   }
 
   const phone = optionalStr(body?.phone);
-  const jobTitle = optionalStr(body?.jobTitle);
   const bio = optionalStr(body?.bio);
   const country = optionalStr(body?.country) ?? "India";
 
+  if (bio && bio.length > BIO_MAX_CHARS) {
+    timer.log("PATCH /api/profile", 400);
+    return NextResponse.json(
+      { success: false, error: { code: "BIO_TOO_LONG", message: `About must be ${BIO_MAX_CHARS} characters or fewer.` } },
+      { status: 400 },
+    );
+  }
+
+  // job_title is deliberately NOT updated here — it's set by the admin/team, not editable from
+  // this form (see app/admin/profile/page.tsx's read-only "Job title" field), so this UPDATE
+  // must never touch that column or every profile save would silently wipe it back to whatever
+  // (or nothing) the request body happens to carry.
   const res = await getTenantPool().query(
     `UPDATE restaurant_cafe_management_os.users
-        SET name = $2, phone = $3, job_title = $4, bio = $5, country = $6, updated_at = NOW()
+        SET name = $2, phone = $3, bio = $4, country = $5, updated_at = NOW()
       WHERE id = $1
       RETURNING id, name, email, phone, job_title, bio, avatar_url, country`,
-    [user.id, name, phone, jobTitle, bio, country],
+    [user.id, name, phone, bio, country],
   );
   timer.mark("save");
 

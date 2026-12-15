@@ -1,21 +1,21 @@
-import { requireUser, fail, ok } from "@/lib/api";
+import { requirePermission, fail, ok } from "@/lib/api";
 import { createTable, listTables, TABLE_LABEL_RE } from "@/lib/tables";
 
 export async function GET() {
-  const gate = await requireUser();
+  const gate = await requirePermission("tables", "read");
   if (gate.error) return gate.error;
   return ok({
-    tables: await listTables(gate.user.id),
+    tables: await listTables(gate.user.tenantId),
     limit: null,
     floorPlan: "full",
     qrTableOrdering: true,
     // The public ordering page; a table QR appends ?table=<label> (see app/menu/[tenantId]).
-    menuPath: `/menu/${gate.user.id}`,
+    menuPath: `/menu/${gate.user.tenantId}`,
   });
 }
 
 export async function POST(request: Request) {
-  const gate = await requireUser();
+  const gate = await requirePermission("tables", "write");
   if (gate.error) return gate.error;
 
   const body = await request.json().catch(() => null);
@@ -26,10 +26,10 @@ export async function POST(request: Request) {
   if (seats < 1 || seats > 50) return fail(400, "INVALID_SEATS", "Seats must be between 1 and 50.");
 
   try {
-    await createTable(gate.user.id, { label, seats, area });
+    await createTable(gate.user.tenantId, { label, seats, area });
   } catch (err) {
     if ((err as { code?: string }).code === "23505") return fail(409, "DUPLICATE_LABEL", `Table ${label} already exists.`);
     throw err;
   }
-  return ok({ tables: await listTables(gate.user.id) });
+  return ok({ tables: await listTables(gate.user.tenantId) });
 }

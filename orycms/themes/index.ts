@@ -4,5 +4,5 @@
 // Restaurant&CaféManagementOS/AGENTS.md "Plan-wise feature gating" for the DB-backed plan.
 export * from "./theme.types";
 export * from "./theme.constants";
-export { COMPONENT_REGISTRIES, THEME_PACKAGES, packageThemes, resolveThemeConfig } from "./theme.registry";
+export { COMPONENT_REGISTRIES, THEME_PACKAGES, isThemeInstalled, packageThemes, resolveThemeConfig } from "./theme.registry";
 export { planIdFor, customerAvailability, canRemovePlatformCredit } from "./server/theme.availability";

@@ -54,6 +54,25 @@ async function checkRedis(): Promise<DbCheckResult> {
   }
 }
 
+/** Pings restaurant-cafe-backend's own /health route — the one every "(New Backend)" admin
+ * screen actually depends on being up. Checked against the same BACKEND_URL/NEXT_PUBLIC_BACKEND_URL
+ * this app's own backend-api.ts and next.config.ts proxy read, so this banner reflects reality
+ * rather than assuming a fixed port. */
+async function checkBackend(): Promise<DbCheckResult> {
+  const label = "Backend (rms-server)";
+  const envVar = "NEXT_PUBLIC_BACKEND_URL";
+  const baseUrl = process.env.BACKEND_URL ?? process.env[envVar] ?? "http://localhost:3010";
+  const start = performance.now();
+  try {
+    const res = await fetch(`${baseUrl}/health`, { signal: AbortSignal.timeout(2500) });
+    const ms = Math.round(performance.now() - start);
+    if (!res.ok) return { label, envVar, configured: true, ok: false, ms, detail: `HTTP ${res.status} from ${baseUrl}` };
+    return { label, envVar, configured: true, ok: true, ms };
+  } catch (err) {
+    return { label, envVar, configured: true, ok: false, ms: Math.round(performance.now() - start), detail: `${baseUrl} — ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
 function printBanner(results: DbCheckResult[]) {
   const width = 54;
   const line = (s: string) => `${DIM}│${RESET} ${s.padEnd(width - 2)}${DIM}│${RESET}`;
@@ -61,7 +80,7 @@ function printBanner(results: DbCheckResult[]) {
 
   console.log();
   console.log(rule("─"));
-  console.log(line(color(BOLD, "Restaurant & Café OS — Database Status")));
+  console.log(line(color(BOLD, "Restaurant & Café OS — System Status")));
   console.log(rule("─"));
   for (const r of results) {
     let status: string;
@@ -72,7 +91,7 @@ function printBanner(results: DbCheckResult[]) {
     } else {
       status = color(RED, "✗ unreachable");
     }
-    console.log(line(`${r.label.padEnd(16)} ${status}`));
+    console.log(line(`${r.label.padEnd(20)} ${status}`));
     if (r.configured && !r.ok && r.detail) {
       console.log(line(`  ${DIM}${r.detail.slice(0, 48)}${RESET}`));
     }
@@ -85,10 +104,15 @@ const results = await Promise.all([
   checkDb("Local Postgres", "LOCAL_DATABASE_URL", false),
   checkDb("Tenant role (RLS)", "TENANT_DATABASE_URL", false),
   checkRedis(),
+  checkBackend(),
 ]);
 printBanner(results);
 
 if (results[2].configured && !results[2].ok) {
   console.log(color(YELLOW, "  ⚠ Redis is unreachable — rate limiting falls back to Postgres and the public menu cache is skipped; nothing breaks, just slower."));
+  console.log();
+}
+if (results[3].configured && !results[3].ok) {
+  console.log(color(YELLOW, '  ⚠ restaurant-cafe-backend is unreachable — every "(New Backend)" admin screen will show "Please sign in" until it\'s running (npm run start:dev in rms-server).'));
   console.log();
 }

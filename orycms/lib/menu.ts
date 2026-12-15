@@ -11,6 +11,9 @@ export interface MenuCategory {
   id: string;
   name: string;
   sortOrder: number;
+  parentId: string | null;
+  /** Nesting depth (0 = top-level) — lets the UI indent without re-deriving it from parentId. */
+  depth: number;
 }
 
 export interface MenuItemIngredient {
@@ -51,34 +54,78 @@ export interface MenuItemInput {
   ingredients: { ingredientId: string; quantity: number }[];
 }
 
+/** Depth-first — every category immediately followed by its own children, each level ordered by
+ * sort_order/name — so the admin UI can render straight from this list with simple indentation. */
 export async function listCategories(tenantId: string): Promise<MenuCategory[]> {
   return withTenant(tenantId, async (client) => {
     const res = await client.query(
-      `SELECT id, name, sort_order AS "sortOrder"
-         FROM restaurant_cafe_management_os.menu_categories
-        WHERE tenant_id = $1
-        ORDER BY sort_order, name`,
+      `WITH RECURSIVE tree AS (
+         SELECT id, name, sort_order, parent_id, 0 AS depth,
+                ARRAY[sort_order] AS sort_path, ARRAY[id] AS visited
+           FROM restaurant_cafe_management_os.menu_categories
+          WHERE tenant_id = $1 AND parent_id IS NULL
+         UNION ALL
+         SELECT c.id, c.name, c.sort_order, c.parent_id, t.depth + 1,
+                t.sort_path || c.sort_order, t.visited || c.id
+           FROM restaurant_cafe_management_os.menu_categories c
+           JOIN tree t ON c.parent_id = t.id
+          WHERE c.tenant_id = $1 AND NOT c.id = ANY(t.visited)
+       )
+       SELECT id, name, sort_order AS "sortOrder", parent_id AS "parentId", depth
+         FROM tree
+        ORDER BY sort_path, name`,
       [tenantId],
     );
     return res.rows;
   });
 }
 
-export async function upsertCategory(tenantId: string, input: { id?: string; name: string; sortOrder: number }): Promise<MenuCategory> {
+export class MenuCategoryError extends Error {}
+
+/** True if `candidateParentId` is `categoryId` itself, or sits anywhere under it — either would
+ * create a cycle in the tree. */
+async function wouldCreateCycle(client: PoolClient, tenantId: string, categoryId: string, candidateParentId: string): Promise<boolean> {
+  if (candidateParentId === categoryId) return true;
+  const res = await client.query(
+    `WITH RECURSIVE descendants AS (
+       SELECT id FROM restaurant_cafe_management_os.menu_categories WHERE tenant_id = $1 AND parent_id = $2
+       UNION ALL
+       SELECT c.id FROM restaurant_cafe_management_os.menu_categories c JOIN descendants d ON c.parent_id = d.id WHERE c.tenant_id = $1
+     )
+     SELECT 1 FROM descendants WHERE id = $3 LIMIT 1`,
+    [tenantId, categoryId, candidateParentId],
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
+export async function upsertCategory(
+  tenantId: string,
+  input: { id?: string; name: string; sortOrder: number; parentId?: string | null },
+): Promise<MenuCategory> {
   return withTenant(tenantId, async (client) => {
+    const parentId = input.parentId ?? null;
+
+    if (parentId) {
+      const parent = await client.query(`SELECT 1 FROM restaurant_cafe_management_os.menu_categories WHERE id = $1 AND tenant_id = $2`, [parentId, tenantId]);
+      if ((parent.rowCount ?? 0) === 0) throw new MenuCategoryError("That parent category doesn't exist.");
+      if (input.id && (await wouldCreateCycle(client, tenantId, input.id, parentId))) {
+        throw new MenuCategoryError("A category can't be moved under itself or one of its own sub-categories.");
+      }
+    }
+
     const res = input.id
       ? await client.query(
           `UPDATE restaurant_cafe_management_os.menu_categories
-              SET name = $2, sort_order = $3, updated_at = now()
-            WHERE id = $1 AND tenant_id = $4
-          RETURNING id, name, sort_order AS "sortOrder"`,
-          [input.id, input.name.trim(), input.sortOrder, tenantId],
+              SET name = $2, sort_order = $3, parent_id = $4, updated_at = now()
+            WHERE id = $1 AND tenant_id = $5
+          RETURNING id, name, sort_order AS "sortOrder", parent_id AS "parentId", 0 AS depth`,
+          [input.id, input.name.trim(), input.sortOrder, parentId, tenantId],
         )
       : await client.query(
-          `INSERT INTO restaurant_cafe_management_os.menu_categories (tenant_id, name, sort_order)
-           VALUES ($1, $2, $3)
-           RETURNING id, name, sort_order AS "sortOrder"`,
-          [tenantId, input.name.trim(), input.sortOrder],
+          `INSERT INTO restaurant_cafe_management_os.menu_categories (tenant_id, name, sort_order, parent_id)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, name, sort_order AS "sortOrder", parent_id AS "parentId", 0 AS depth`,
+          [tenantId, input.name.trim(), input.sortOrder, parentId],
         );
     await cacheDel(publicMenuCacheKey(tenantId));
     return res.rows[0];

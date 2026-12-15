@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/session";
+import { hasPermission } from "@/lib/permissions";
+import { fail } from "@/lib/api";
 import { listMenuItems, upsertMenuItem, type MenuItemInput } from "@/lib/menu";
 import { StepTimer } from "@/lib/request-log";
 
@@ -35,13 +37,25 @@ function parseInput(body: unknown): MenuItemInput | null {
   };
 }
 
+/** Mirrors the required-field markers in app/admin/menu/[itemId]/page.tsx — enforced here too
+ * since client-side validation alone can be bypassed by a direct API call. isVeg/isAvailable are
+ * plain booleans with a default, so there's no "missing" state to check for those two. */
+function validateRequired(input: MenuItemInput): { code: string; message: string } | null {
+  if (input.images.length === 0) return { code: "INVALID_IMAGES", message: "Add at least one photo." };
+  if (!input.price || input.price <= 0) return { code: "INVALID_PRICE", message: "Price must be greater than 0." };
+  if (!input.categoryId) return { code: "INVALID_CATEGORY", message: "Pick a category." };
+  if (!input.description.replace(/<[^>]+>/g, "").trim()) return { code: "INVALID_DESCRIPTION", message: "Add a description." };
+  return null;
+}
+
 export async function GET() {
   const timer = new StepTimer();
   const user = await getSessionUser();
   timer.mark("session");
   if (!user) return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Please sign in." } }, { status: 401 });
+  if (!hasPermission(user.role, "menu", "read")) return fail(403, "FORBIDDEN", "Your role doesn't have access to this.");
 
-  const items = await listMenuItems(user.id);
+  const items = await listMenuItems(user.tenantId);
   timer.mark("fetch");
   timer.log("GET /api/menu/items", 200);
   return NextResponse.json({ success: true, data: { items } });
@@ -52,18 +66,20 @@ export async function POST(request: Request) {
   const user = await getSessionUser();
   timer.mark("session");
   if (!user) return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Please sign in." } }, { status: 401 });
+  if (!hasPermission(user.role, "menu", "write")) return fail(403, "FORBIDDEN", "Your role doesn't have access to this.");
 
   const input = parseInput(await request.json().catch(() => null));
   if (!input) {
     timer.log("POST /api/menu/items", 400);
     return NextResponse.json({ success: false, error: { code: "INVALID_NAME", message: "Item name is required." } }, { status: 400 });
   }
-  if (input.price < 0) {
+  const invalid = validateRequired(input);
+  if (invalid) {
     timer.log("POST /api/menu/items", 400);
-    return NextResponse.json({ success: false, error: { code: "INVALID_PRICE", message: "Price can't be negative." } }, { status: 400 });
+    return NextResponse.json({ success: false, error: invalid }, { status: 400 });
   }
 
-  const item = await upsertMenuItem(user.id, input);
+  const item = await upsertMenuItem(user.tenantId, input);
   timer.mark("save");
   timer.log("POST /api/menu/items", 200);
   return NextResponse.json({ success: true, data: { item } });

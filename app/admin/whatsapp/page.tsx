@@ -46,7 +46,7 @@ export default function WhatsAppPage() {
 
   return (
     <AppShell section="WhatsApp">
-      <div className="mx-auto max-w-[900px] space-y-6 p-6 lg:p-8">
+      <div className="mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8">
         <PageHeader eyebrow="Guests" title="WhatsApp" description="Order updates, reminders and broadcast campaigns over WhatsApp." />
 
         <div className="flex items-center justify-between rounded-xl border border-border bg-surface p-5">

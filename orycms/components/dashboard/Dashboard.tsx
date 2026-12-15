@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -26,10 +26,12 @@ import {
   YAxis,
 } from "recharts";
 import { cn, formatCompactCurrency, formatCurrency } from "@/lib/utils";
-import { useOryCMSSession } from "@/hooks";
+import { useOryCMSSession, useVoiceAnnouncer } from "@/hooks";
 import { toast } from "sonner";
 import { api } from "@/lib/client-api";
 import type { RestaurantOverview } from "@/lib/analytics";
+import type { Order, OrderStatus } from "@/lib/orders";
+import type { AnnounceableOrder } from "@/lib/voice-announcer";
 
 /* ---------- primitives (same as OryCMS overview) ---------- */
 function Card({ className, children }: { className?: string; children: React.ReactNode }) {
@@ -508,6 +510,13 @@ function RecentOrdersTable({ data }: { data: RestaurantOverview }) {
   );
 }
 
+const toAnnounceable = (o: Order): AnnounceableOrder => ({
+  shortId: o.id.slice(0, 6).toUpperCase(),
+  tableLabel: o.tableLabel,
+  orderType: o.orderType,
+  items: o.items.map((i) => ({ name: i.name, quantity: i.quantity })),
+});
+
 /* ---------- root ---------- */
 export function Dashboard() {
   const [data, setData] = useState<RestaurantOverview | null>(null);
@@ -530,6 +539,35 @@ export function Dashboard() {
     const interval = setInterval(() => void refresh(true), 30_000);
     return () => clearInterval(interval);
   }, []);
+
+  // The Overview is the screen an owner realistically leaves open all day, so it needs the same
+  // voice announcer as Orders/Kitchen/POS (orycms/hooks/use-voice-announcer.ts) — without this,
+  // a new order placed from the storefront/QR menu stays completely silent on this page even with
+  // announcements enabled, since the hook simply wasn't mounted here before. Its own 8s poll of
+  // /api/orders, independent of the 30s overview refresh above, matches Orders page's cadence.
+  const { announceNewOrder, announceCancellation } = useVoiceAnnouncer();
+  const prevOrderStatusById = useRef<Map<string, OrderStatus> | null>(null);
+  useEffect(() => {
+    const pollOrders = async () => {
+      let orders: Order[];
+      try {
+        orders = (await api<{ orders: Order[] }>("/api/orders")).orders;
+      } catch {
+        return;
+      }
+      const prev = prevOrderStatusById.current;
+      if (prev) {
+        const newlyPlaced = orders.filter((o) => o.status === "new" && !prev.has(o.id));
+        const newlyCancelled = orders.filter((o) => o.status === "cancelled" && prev.get(o.id) && prev.get(o.id) !== "cancelled");
+        newlyPlaced.forEach((o) => announceNewOrder(toAnnounceable(o), "storefront"));
+        newlyCancelled.forEach((o) => announceCancellation(toAnnounceable(o), "storefront"));
+      }
+      prevOrderStatusById.current = new Map(orders.map((o) => [o.id, o.status]));
+    };
+    void pollOrders();
+    const interval = setInterval(() => void pollOrders(), 8_000);
+    return () => clearInterval(interval);
+  }, [announceNewOrder, announceCancellation]);
 
   if (!data) {
     return (

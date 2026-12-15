@@ -1,16 +1,16 @@
-import { requireUser, ok } from "@/lib/api";
+import { requirePermission, ok } from "@/lib/api";
 import { getMenuBrand } from "@/lib/menu-brand";
 import { contactOf } from "@/theme-packages/food-hospitality/cafe-hearth/sections/shared";
 
 // What the admin "Share menu" dialog needs: the public menu link plus the restaurant's brand,
 // so the QR card and printable poster match the menu customers land on.
 export async function GET() {
-  const gate = await requireUser();
+  const gate = await requirePermission("menu", "read");
   if (gate.error) return gate.error;
-  const brand = await getMenuBrand(gate.user.id);
+  const brand = await getMenuBrand(gate.user.tenantId);
   const s = brand?.settings;
   return ok({
-    menuPath: `/menu/${gate.user.id}`,
+    menuPath: `/menu/${gate.user.tenantId}`,
     sitePath: brand?.sitePath ?? null,
     businessName: s?.brand.name ?? "Our menu",
     tagline: s?.brand.tagline ?? "",

@@ -26,7 +26,7 @@ function isAssetOrApiPath(pathname: string): boolean {
 // unauthenticated visit to /admin/*. The real validity check (not expired/revoked) happens
 // server-side via /api/auth/me, which the session provider calls on every page and redirects on
 // if it fails — see orycms/hooks/use-orycms-session.tsx.
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const host = request.headers.get("host") ?? "";
 
@@ -46,11 +46,15 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/admin", request.url));
   }
 
-  if (pathname === "/admin/login" || !pathname.startsWith("/admin")) {
+  // Two guarded shells share this one cookie-presence check: the desktop admin (/admin) and the
+  // mobile Waiter Panel (/waiter, app/waiter) — same backend/auth, separate frontends, see
+  // app/waiter/layout.tsx. Each redirects to its own login page, not the other shell's.
+  const guardedPrefix = pathname.startsWith("/admin") ? "/admin" : pathname.startsWith("/waiter") ? "/waiter" : null;
+  if (!guardedPrefix || pathname === `${guardedPrefix}/login`) {
     return NextResponse.next();
   }
   if (!request.cookies.has(SESSION_COOKIE)) {
-    const url = new URL("/admin/login", request.url);
+    const url = new URL(`${guardedPrefix}/login`, request.url);
     url.searchParams.set("from", pathname);
     return NextResponse.redirect(url);
   }

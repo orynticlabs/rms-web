@@ -50,6 +50,19 @@ export const COMPONENT_REGISTRIES: Record<string, ThemeComponentRegistry> = Obje
   [...THEME_PACKAGES].reverse().map((p) => [p.manifest.componentRegistry, p.components]),
 );
 
+/**
+ * Is `themeId` (a manifest `id`, e.g. "chai-adda") actually renderable in this build? NOT the
+ * same check as `COMPONENT_REGISTRIES[themeId]` — every Café Studio theme shares one
+ * `componentRegistry` ("cafe-studio") distinct from its own `id`, so indexing COMPONENT_REGISTRIES
+ * directly by a theme's `id` silently returns undefined for every one of them except the handful
+ * where `id` happens to equal `componentRegistry`. Resolve the manifest by `id` first, then check
+ * ITS componentRegistry.
+ */
+export function isThemeInstalled(themeId: string): boolean {
+  const pkg = THEME_PACKAGES.find((p) => p.manifest.id === themeId);
+  return !!pkg && !!COMPONENT_REGISTRIES[pkg.manifest.componentRegistry];
+}
+
 export function packageThemes(): RegisteredTheme[] {
   return THEME_PACKAGES.map((p) => ({
     manifest: p.manifest,

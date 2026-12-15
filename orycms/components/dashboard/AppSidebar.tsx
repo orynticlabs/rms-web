@@ -12,11 +12,7 @@ import {
   Armchair,
   CalendarCheck,
   UtensilsCrossed,
-  BookOpen,
-  Tags,
   Boxes,
-  Truck,
-  ClipboardList,
   Users,
   HeartHandshake,
   Megaphone,
@@ -25,7 +21,6 @@ import {
   Receipt,
   CreditCard,
   UserCog,
-  Shield,
   Clock,
   Store,
   Puzzle,
@@ -33,6 +28,7 @@ import {
   QrCode,
   MessageCircle,
   Globe,
+  PlusSquare,
 } from "lucide-react";
 
 import { useState, useEffect } from "react";
@@ -71,45 +67,28 @@ const NAV: { section: string; items: Item[] }[] = [
     section: "Service",
     items: [
       { label: "POS", to: "/admin/pos", icon: Calculator, permission: { resource: "orders", action: "read" } },
-      { label: "Orders", to: "/admin/orders", icon: ShoppingBag, permission: { resource: "orders", action: "read" } },
-      { label: "Kitchen Display", to: "/admin/kitchen", icon: ChefHat, permission: { resource: "kitchen", action: "read" } },
-      {
-        label: "Tables & Floor",
-        icon: Armchair,
-        children: [
-          { label: "Floor Plan", to: "/admin/tables", icon: Armchair, permission: { resource: "tables", action: "read" } },
-          { label: "Reservations", to: "/admin/reservations", icon: CalendarCheck, permission: { resource: "reservations", action: "read" } },
-          { label: "QR Ordering", to: "/admin/qr-ordering", icon: QrCode, permission: { resource: "tables", action: "read" } },
-        ],
-      },
+      { label: "Orders", to: "/admin/order-queue", icon: ShoppingBag, permission: { resource: "orders", action: "read" } },
+      { label: "Kitchen Display", to: "/admin/kds", icon: ChefHat, permission: { resource: "orders", action: "read" } },
+      { label: "Floor Plan", to: "/admin/floor", icon: Armchair, permission: { resource: "orders", action: "read" } },
+      { label: "Reservations", to: "/admin/reservations-new", icon: CalendarCheck, permission: { resource: "orders", action: "read" } },
+      { label: "QR Ordering", to: "/admin/qr-ordering", icon: QrCode, permission: { resource: "tables", action: "read" } },
     ],
   },
   {
     section: "Menu",
     items: [
-      { label: "Menu Items", to: "/admin/menu", icon: UtensilsCrossed, permission: { resource: "menu", action: "read" } },
-      { label: "Categories", to: "/admin/menu-categories", icon: BookOpen, permission: { resource: "menu", action: "read" } },
-      { label: "Modifiers & Combos", to: "/admin/modifiers", icon: Tags, permission: { resource: "menu", action: "read" } },
+      { label: "Catalog", to: "/admin/catalog", icon: UtensilsCrossed, permission: { resource: "orders", action: "read" } },
+      { label: "Add Item", to: "/admin/catalog/items/new", icon: PlusSquare, permission: { resource: "orders", action: "read" } },
     ],
   },
   {
     section: "Inventory",
-    items: [
-      {
-        label: "Stock",
-        icon: Boxes,
-        children: [
-          { label: "Ingredients", to: "/admin/inventory", icon: Boxes, permission: { resource: "inventory", action: "read" } },
-          { label: "Recipes & Costing", to: "/admin/recipes", icon: ClipboardList, permission: { resource: "inventory", action: "read" } },
-          { label: "Suppliers & POs", to: "/admin/suppliers", icon: Truck, permission: { resource: "inventory", action: "read" } },
-        ],
-      },
-    ],
+    items: [{ label: "Stock", to: "/admin/stock-new", icon: Boxes, permission: { resource: "orders", action: "read" } }],
   },
   {
     section: "Guests",
     items: [
-      { label: "Customers", to: "/admin/customers", icon: Users, permission: { resource: "customers", action: "read" } },
+      { label: "Customers", to: "/admin/guests", icon: Users, permission: { resource: "orders", action: "read" } },
       { label: "Loyalty", to: "/admin/loyalty", icon: Gift, permission: { resource: "customers", action: "read" } },
       { label: "Feedback", to: "/admin/feedback", icon: HeartHandshake, permission: { resource: "customers", action: "read" } },
       { label: "Campaigns", to: "/admin/marketing", icon: Megaphone, permission: { resource: "marketing", action: "read" } },
@@ -119,6 +98,11 @@ const NAV: { section: string; items: Item[] }[] = [
   {
     section: "Online Presence",
     items: [
+      // Both entries stay on the Classic pages deliberately: the New Backend versions
+      // (/admin/themes-new, /admin/site-new) only write rms-server's Outlet.themeId/
+      // storefrontSlug — a store the actual public site never reads, since it has no public
+      // /site/<slug> rendering route yet. Classic's storefront_sites table is still the only
+      // one a real published website is driven by. See AGENTS.md.
       { label: "Website Themes", to: "/admin/themes", icon: Globe, permission: { resource: "website", action: "read" } },
       { label: "My Website", to: "/admin/site", icon: Sparkles, permission: { resource: "website", action: "read" } },
     ],
@@ -126,7 +110,7 @@ const NAV: { section: string; items: Item[] }[] = [
   {
     section: "Finance",
     items: [
-      { label: "Reports", to: "/admin/reports", icon: LineChart, permission: { resource: "reports", action: "read" } },
+      { label: "Reports", to: "/admin/insights", icon: LineChart, permission: { resource: "orders", action: "read" } },
       { label: "Billing & GST", to: "/admin/billing", icon: Receipt, permission: { resource: "billing", action: "read" } },
       { label: "Payments", to: "/admin/payments", icon: CreditCard, permission: { resource: "payments", action: "read" } },
     ],
@@ -134,17 +118,16 @@ const NAV: { section: string; items: Item[] }[] = [
   {
     section: "Team",
     items: [
-      { label: "Staff", to: "/admin/staff", icon: UserCog, permission: { resource: "staff", action: "read" } },
+      { label: "Staff", to: "/admin/staff-new", icon: UserCog, permission: { resource: "orders", action: "read" } },
       { label: "Shifts & Attendance", to: "/admin/shifts", icon: Clock, permission: { resource: "staff", action: "read" } },
-      { label: "Roles & Access", to: "/admin/roles", icon: Shield, permission: { resource: "roles", action: "read" } },
     ],
   },
   {
     section: "System",
     items: [
-      { label: "Outlets", to: "/admin/outlets", icon: Store, permission: { resource: "outlets", action: "read" } },
+      { label: "Outlets", to: "/admin/outlets-new", icon: Store, permission: { resource: "orders", action: "read" } },
       { label: "Integrations", to: "/admin/integrations", icon: Puzzle, permission: { resource: "plugins", action: "read" } },
-      { label: "Settings", to: "/admin/settings", icon: Settings, permission: { resource: "settings", action: "read" } },
+      { label: "Settings", to: "/admin/settings-new", icon: Settings, permission: { resource: "orders", action: "read" } },
     ],
   },
 ];
@@ -163,6 +146,23 @@ export function AppSidebar({ collapsed }: { collapsed: boolean }) {
   // opening one collapses whichever was previously open.
   const [openLabel, setOpenLabel] = useState<string | null>(null);
   const { permissions, loaded } = useOryCMSSession();
+  // The sidebar brand swaps to the real business name/logo once an Owner/Administrator sets them
+  // in Settings (POST /api/business-profile, /api/business-profile/logo) — falls back to the
+  // generic "Restaurant & Café OS" mark until then, same as the public menu/storefront header
+  // already does via getBusinessProfile() (orycms/lib/storefront-config.ts).
+  const [brand, setBrand] = useState<{ name: string; logo: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!loaded) return;
+    fetch("/api/business-profile", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((body: { success?: boolean; data?: { profile?: { businessName?: string; businessLogo?: string | null } } }) => {
+        if (body?.success && body.data?.profile?.businessName) {
+          setBrand({ name: body.data.profile.businessName, logo: body.data.profile.businessLogo ?? null });
+        }
+      })
+      .catch(() => {});
+  }, [loaded]);
 
   // Auto-expand parent accordion when current page is one of its children
   useEffect(() => {
@@ -206,6 +206,20 @@ export function AppSidebar({ collapsed }: { collapsed: boolean }) {
     return { ...group, items };
   }).filter((group) => group.items.length > 0);
 
+  // Several routes can share a prefix (e.g. "/admin/catalog" and
+  // "/admin/catalog/items/new") — only the single longest (most specific)
+  // matching `to` should ever be highlighted, never both at once.
+  const allRoutes: string[] = [];
+  for (const group of visibleNav) {
+    for (const item of group.items) {
+      if (item.to) allRoutes.push(item.to);
+      for (const c of item.children ?? []) allRoutes.push(c.to);
+    }
+  }
+  const bestMatch = allRoutes
+    .filter((to) => (to === "/admin" ? pathname === "/admin" : pathname === to || pathname.startsWith(to + "/")))
+    .sort((a, b) => b.length - a.length)[0];
+
   return (
     <aside
       className={cn(
@@ -216,14 +230,17 @@ export function AppSidebar({ collapsed }: { collapsed: boolean }) {
       {/* Brand */}
       <div className="flex h-14 items-center gap-2.5 border-b border-border/70 bg-sidebar px-4">
         <div className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-md border border-border bg-surface">
-          <UtensilsCrossed className="h-4 w-4 text-brand-orange" />
+          {brand?.logo ? (
+            // eslint-disable-next-line @next/next/no-img-element -- ImageKit CDN URL, not a static asset
+            <img src={brand.logo} alt="" className="h-full w-full object-contain" />
+          ) : (
+            <UtensilsCrossed className="h-4 w-4 text-brand-orange" />
+          )}
         </div>
         {!collapsed && (
           <div className="min-w-0">
-            <div className="text-[13px] font-semibold tracking-tight truncate">Restaurant & Café OS</div>
-            <div className="truncate text-[11px] text-muted-foreground">
-              Powered by OryCMS
-            </div>
+            <div className="text-[13px] font-semibold tracking-tight truncate">{brand?.name || "Restaurant & Café OS"}</div>
+            <div className="truncate text-[11px] text-muted-foreground">Catalog By Oryntic Labs</div>
           </div>
         )}
       </div>
@@ -254,9 +271,7 @@ export function AppSidebar({ collapsed }: { collapsed: boolean }) {
             )}
             <ul className="space-y-0.5">
               {group.items.map((item) => {
-                const active =
-                  item.to &&
-                  (item.to === "/admin" ? pathname === "/admin" : pathname.startsWith(item.to));
+                const active = Boolean(item.to) && item.to === bestMatch;
                 const hasKids = !!item.children;
                 const isOpen = openLabel === item.label;
                 const Icon = item.icon;
@@ -286,7 +301,7 @@ export function AppSidebar({ collapsed }: { collapsed: boolean }) {
                       {!collapsed && isOpen && (
                         <ul className="mt-0.5 ml-6 pl-3 border-l border-border/70 space-y-0.5">
                           {item.children!.map((c) => {
-                            const cActive = pathname.startsWith(c.to);
+                            const cActive = c.to === bestMatch;
                             return (
                               <li key={c.label}>
                                 <Link

@@ -13,6 +13,8 @@ import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Order, OrderStatus } from "@/lib/orders";
+import { useVoiceAnnouncer } from "@/hooks";
+import type { AnnounceableOrder } from "@/lib/voice-announcer";
 
 const POLL_MS = 8000;
 
@@ -33,18 +35,37 @@ const STATUS_COLOR: Record<OrderStatus, string> = {
 };
 const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = { new: "preparing", preparing: "ready", ready: "completed" };
 
+const toAnnounceable = (o: Order): AnnounceableOrder => ({
+  shortId: o.id.slice(0, 6).toUpperCase(),
+  tableLabel: o.tableLabel,
+  orderType: o.orderType,
+  items: o.items.map((i) => ({ name: i.name, quantity: i.quantity })),
+});
+
 export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
-  const lastCount = useRef(0);
+  // Previous poll's id -> status, so a diff can tell "genuinely new order" apart from "still the
+  // same order, just re-fetched" and "this specific order just got cancelled" apart from "some
+  // other order was cancelled a while ago" — a plain before/after count can't distinguish those.
+  const prevStatusById = useRef<Map<string, OrderStatus> | null>(null);
+  const { announceNewOrder, announceCancellation } = useVoiceAnnouncer();
 
   const load = async (announceNew: boolean) => {
     try {
       const { orders: fetched } = await fetchJson<{ orders: Order[] }>("/api/orders");
-      const activeBefore = lastCount.current;
-      const activeNow = fetched.filter((o) => o.status === "new").length;
-      if (announceNew && activeNow > activeBefore) toast.message(`${activeNow - activeBefore} new order${activeNow - activeBefore > 1 ? "s" : ""}`);
-      lastCount.current = activeNow;
+
+      if (announceNew && prevStatusById.current) {
+        const prev = prevStatusById.current;
+        const newlyPlaced = fetched.filter((o) => o.status === "new" && !prev.has(o.id));
+        const newlyCancelled = fetched.filter((o) => o.status === "cancelled" && prev.get(o.id) && prev.get(o.id) !== "cancelled");
+        if (newlyPlaced.length > 0) {
+          toast.message(`${newlyPlaced.length} new order${newlyPlaced.length > 1 ? "s" : ""}`);
+          newlyPlaced.forEach((o) => announceNewOrder(toAnnounceable(o), "storefront"));
+        }
+        newlyCancelled.forEach((o) => announceCancellation(toAnnounceable(o), "storefront"));
+      }
+      prevStatusById.current = new Map(fetched.map((o) => [o.id, o.status]));
       setOrders(fetched);
     } catch (err) {
       if (!announceNew) toast.error(err instanceof Error ? err.message : "Couldn't load orders.");
@@ -85,7 +106,7 @@ export default function OrdersPage() {
 
   return (
     <AppShell section="Orders">
-      <div className="p-6 lg:p-8 max-w-[1000px] mx-auto space-y-6">
+      <div className="p-6 lg:p-8 max-w-[1400px] mx-auto space-y-6">
         <PageHeader
           eyebrow="Service"
           title="Orders"
