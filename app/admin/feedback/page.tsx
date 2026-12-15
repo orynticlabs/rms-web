@@ -60,7 +60,7 @@ export default function FeedbackPage() {
 
   return (
     <AppShell section="Feedback">
-      <div className="mx-auto max-w-[800px] space-y-6 p-6 lg:p-8">
+      <div className="mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8">
         <PageHeader eyebrow="Guests" title="Feedback" description="Reviews customers left after ordering." />
 
         <div className="grid grid-cols-3 gap-3">

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/session";
+import { hasPermission } from "@/lib/permissions";
+import { fail } from "@/lib/api";
 import { verifyGstin, GstinVerifyError, GSTIN_RE } from "@/lib/gstin-verify";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { StepTimer } from "@/lib/request-log";
@@ -19,10 +21,14 @@ export async function POST(request: Request) {
     timer.log(ROUTE, 401);
     return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Please sign in." } }, { status: 401 });
   }
+  if (!hasPermission(user.role, "settings", "write")) {
+    timer.log(ROUTE, 403);
+    return fail(403, "FORBIDDEN", "Your role doesn't have access to this.");
+  }
 
   // Paid third-party call — rate-limit per account and per IP, same pattern as login.
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim() || request.headers.get("x-real-ip") || "unknown-client";
-  const rate = await checkRateLimit(`restro_gstin_verify_${user.id}`, 10, 60 * 60 * 1000);
+  const rate = await checkRateLimit(`restro_gstin_verify_${user.tenantId}`, 10, 60 * 60 * 1000);
   timer.mark("rate-limit");
   if (!rate.allowed) {
     timer.log(ROUTE, 429);

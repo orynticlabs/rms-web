@@ -43,7 +43,7 @@ export default function LoyaltyPage() {
 
   return (
     <AppShell section="Loyalty">
-      <div className="mx-auto max-w-[1000px] space-y-6 p-6 lg:p-8">
+      <div className="mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8">
         <PageHeader eyebrow="Guests" title="Loyalty Program" description="Reward regulars with points on every order." />
 
         <div className="rounded-xl border border-border bg-surface p-5">

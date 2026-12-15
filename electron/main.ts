@@ -33,6 +33,9 @@ function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
+    // Packaged builds get their icon from electron-builder's "build.icon" config (package.json)
+    // instead — this only matters for `npm run electron:dev`'s unpackaged window.
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -53,12 +56,35 @@ async function launchPackaged(win: BrowserWindow): Promise<void> {
   startServers(resourcesPath, backendConfig);
 
   try {
-    await waitForServers(backendConfig.PORT);
-    await win.loadURL(START_URL);
+    await waitForServers(backendConfig.PORT, backendConfig.FRONTEND_PORT);
+    await win.loadURL(`http://localhost:${backendConfig.FRONTEND_PORT}`);
   } catch (err) {
     console.error('Startup failed:', err);
     await win.loadFile(path.join(__dirname, 'startup-error.html'));
   }
+}
+
+/** Dev mode spawns nothing itself — `npm run dev` (frontend) and `npm run start:dev` (backend)
+ * are started separately, in other terminals, per this file's own module comment. Before this
+ * fix, a single `loadURL(START_URL)` with nothing running yet threw an unhandled
+ * ERR_CONNECTION_REFUSED rejection straight to the terminal and left the window blank — the
+ * exact crash reported when `electron:dev` was run before `npm run dev` had finished starting.
+ * Shows the same waiting screen the packaged path uses and retries until the dev server answers,
+ * instead of crashing on the first attempt. */
+async function loadDevUrlWithRetry(win: BrowserWindow, url: string): Promise<void> {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    try {
+      await win.loadURL(url);
+      return;
+    } catch {
+      if (win.isDestroyed()) return;
+      await win.loadFile(path.join(__dirname, 'loading.html')).catch(() => {});
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  }
+  console.error(`Dev server at ${url} never came up — is "npm run dev" (and the backend's "npm run start:dev") running?`);
+  if (!win.isDestroyed()) await win.loadFile(path.join(__dirname, 'startup-error.html'));
 }
 
 app.whenReady().then(async () => {
@@ -67,7 +93,7 @@ app.whenReady().then(async () => {
   if (isPackagedMode) {
     await launchPackaged(win);
   } else {
-    await win.loadURL(START_URL);
+    await loadDevUrlWithRetry(win, START_URL);
   }
 });
 
@@ -84,7 +110,7 @@ app.on('activate', async () => {
   if (BrowserWindow.getAllWindows().length === 0) {
     const win = createWindow();
     if (isPackagedMode) await launchPackaged(win);
-    else await win.loadURL(START_URL);
+    else await loadDevUrlWithRetry(win, START_URL);
   }
 });
 
@@ -94,6 +120,17 @@ app.on('activate', async () => {
 // window.restroDesktop.auth bridge in preload.ts. Keeps the JWT refresh token out of
 // localStorage/renderer-accessible storage, encrypted at rest with the OS keychain
 // (safeStorage), same idea as a browser's own credential storage.
+//
+// `safeStorage.isEncryptionAvailable()` can genuinely be false — an unsigned dev build, no
+// unlocked Keychain/credential vault available to this process, some Linux setups with no
+// keyring daemon running. Before this fix, both handlers below silently treated that as "do
+// nothing" (return null/false) with zero visible error — every "New Backend" screen then showed
+// "Please sign in" forever, no matter how many times the user logged in, because the token
+// genuinely never reached disk. A plain-text fallback is strictly worse security than encrypted
+// storage, but it's still local-disk-only (never sent anywhere) and infinitely better than a
+// session that can never actually persist — same tradeoff backend-api.ts's localStorage path
+// already accepts for a plain browser tab.
+const TOKEN_MAGIC = Buffer.from('RESTRO1:');
 
 function tokenFilePath(): string {
   return path.join(app.getPath('userData'), 'auth-token.enc');
@@ -101,19 +138,31 @@ function tokenFilePath(): string {
 
 function registerAuthTokenHandlers(): void {
   ipcMain.handle('restro-desktop:get-token', async () => {
-    if (!safeStorage.isEncryptionAvailable()) return null;
     try {
-      const encrypted = await readFile(tokenFilePath());
-      return safeStorage.decryptString(encrypted);
+      const raw = await readFile(tokenFilePath());
+      if (raw.subarray(0, TOKEN_MAGIC.length).equals(TOKEN_MAGIC)) {
+        return raw.subarray(TOKEN_MAGIC.length).toString('utf8');
+      }
+      if (!safeStorage.isEncryptionAvailable()) return null;
+      return safeStorage.decryptString(raw);
     } catch {
       return null;
     }
   });
 
   ipcMain.handle('restro-desktop:set-token', async (_event, token: string) => {
-    if (!safeStorage.isEncryptionAvailable()) return false;
-    await writeFile(tokenFilePath(), safeStorage.encryptString(token));
-    return true;
+    try {
+      if (safeStorage.isEncryptionAvailable()) {
+        await writeFile(tokenFilePath(), safeStorage.encryptString(token));
+      } else {
+        console.warn('safeStorage encryption unavailable — persisting the desktop session token in plain text.');
+        await writeFile(tokenFilePath(), Buffer.concat([TOKEN_MAGIC, Buffer.from(token, 'utf8')]));
+      }
+      return true;
+    } catch (err) {
+      console.error('Failed to persist desktop session token:', err);
+      return false;
+    }
   });
 
   ipcMain.handle('restro-desktop:clear-token', async () => {

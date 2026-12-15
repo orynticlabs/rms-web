@@ -6,10 +6,20 @@
 //
 // Run with: node --env-file=.env.local scripts/create-admin-user.mjs <email> <password> ["Name"]
 
+import { randomInt } from "node:crypto";
 import bcrypt from "bcryptjs";
 import pg from "pg";
 
 const { Pool } = pg;
+
+// Same charset/length as orycms/lib/identity-ids.ts#generateNumericId (can't import the TS lib
+// from a plain .mjs script) — user_id is numeric-only by design, leading zeros kept.
+const DIGIT_CHARSET = "0123456789";
+function generateUserId(length) {
+  let id = "";
+  for (let i = 0; i < length; i++) id += DIGIT_CHARSET[randomInt(DIGIT_CHARSET.length)];
+  return id;
+}
 
 const [email, password, name] = process.argv.slice(2);
 if (!email || !password) {
@@ -26,13 +36,24 @@ if (!connectionString) {
 const pool = new Pool({ connectionString });
 const passwordHash = await bcrypt.hash(password, 10);
 
-const res = await pool.query(
-  `INSERT INTO restaurant_cafe_management_os.users (name, email, password_hash)
-   VALUES ($1, $2, $3)
-   ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, name = EXCLUDED.name, updated_at = now()
-   RETURNING id, name, email`,
-  [name || email.split("@")[0], email.trim().toLowerCase(), passwordHash],
-);
+// user_id is only ever set on a fresh INSERT — the ON CONFLICT DO UPDATE branch (re-running this
+// script to reset an existing user's password) deliberately doesn't touch it, so a generated id
+// here that happens to collide only matters on a brand-new row, hence the plain retry loop.
+let res;
+for (let attempt = 0; attempt < 5; attempt++) {
+  try {
+    res = await pool.query(
+      `INSERT INTO restaurant_cafe_management_os.users (name, email, password_hash, user_id)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, name = EXCLUDED.name, updated_at = now()
+       RETURNING id, user_id, name, email`,
+      [name || email.split("@")[0], email.trim().toLowerCase(), passwordHash, generateUserId(5)],
+    );
+    break;
+  } catch (err) {
+    if (err.code !== "23505" || attempt === 4) throw err;
+  }
+}
 
 await pool.end();
-console.log(`User ready: ${res.rows[0].email} (${res.rows[0].id})`);
+console.log(`User ready: ${res.rows[0].email} (${res.rows[0].id}, user_id ${res.rows[0].user_id})`);

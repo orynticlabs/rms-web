@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { getTenantPool } from "./tenant-db";
+import type { StaffRole } from "./roles";
 
 // Standalone local sessions — rows live in restaurant_cafe_management_os.users/.sessions on the
 // local Postgres server (see scripts/migrations/009_local_identity.sql), not the shared Neon DB
@@ -9,7 +10,17 @@ import { getTenantPool } from "./tenant-db";
 // expired), so logout/password changes/revocation take effect immediately.
 
 export interface SessionUser {
+  /** THIS login's own row id — use for "who did this" (profile edits, avatar, own sessions),
+   * never for scoping a tenant-wide query. See `tenantId` below. */
   id: string;
+  /** The restaurant this login belongs to, for every tenant-scoped query (withTenant(), etc.).
+   * Equal to `id` for an owner account (tenant_id IS NULL in the DB — "I scope by myself"); for
+   * a staff account, this is the owner's id instead, so a Waiter/Chef/etc. sees and writes the
+   * SAME restaurant's data as its owner — see scripts/migrations/015_staff_roles.sql. */
+  tenantId: string;
+  role: StaffRole;
+  /** 5-char alphanumeric, shown in the account profile — see orycms/lib/identity-ids.ts. */
+  userId: string;
   name: string;
   email: string;
   phone: string | null;
@@ -55,14 +66,18 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     if (!token || token.length > 128 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
 
     const res = await getTenantPool().query(
-      `SELECT u.id, u.name, u.email, u.phone, u.job_title, u.bio, u.avatar_url, u.country, s.id AS session_id, s.last_seen_at
+      `SELECT u.id, u.tenant_id, u.role, u.user_id, u.name, u.email, u.phone, u.job_title, u.bio, u.avatar_url, u.country,
+              u.is_active, s.id AS session_id, s.last_seen_at
          FROM restaurant_cafe_management_os.sessions s
          JOIN restaurant_cafe_management_os.users u ON u.id = s.user_id
         WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW()`,
       [hash(token)],
     );
     const row = res.rows[0];
-    if (!row) return null;
+    // A deactivated account's existing session stops working immediately, not just future
+    // logins — same effect as revokeAllSessionsForUser, so deactivate doesn't leave someone
+    // signed in for up to 30 more days after being suspended.
+    if (!row || !row.is_active) return null;
 
     if (Date.now() - new Date(row.last_seen_at).getTime() > 10 * 60 * 1000) {
       void getTenantPool()
@@ -71,6 +86,9 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     }
     return {
       id: row.id,
+      tenantId: row.tenant_id ?? row.id,
+      role: row.role as StaffRole,
+      userId: row.user_id,
       name: row.name,
       email: row.email,
       phone: row.phone,
@@ -90,5 +108,13 @@ export async function revokeSession(token: string | undefined): Promise<void> {
   await getTenantPool().query(
     `UPDATE restaurant_cafe_management_os.sessions SET revoked_at = NOW() WHERE token_hash = $1 AND revoked_at IS NULL`,
     [hash(token)],
+  );
+}
+
+/** Ends every active session for this user (e.g. after a password reset). */
+export async function revokeAllSessionsForUser(userId: string): Promise<void> {
+  await getTenantPool().query(
+    `UPDATE restaurant_cafe_management_os.sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`,
+    [userId],
   );
 }

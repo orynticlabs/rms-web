@@ -1,16 +1,15 @@
-import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/session";
+import { requirePermission, ok } from "@/lib/api";
 import { listOrders } from "@/lib/orders";
 import { StepTimer } from "@/lib/request-log";
 
 export async function GET() {
   const timer = new StepTimer();
-  const user = await getSessionUser();
+  const gate = await requirePermission("orders", "read");
   timer.mark("session");
-  if (!user) return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Please sign in." } }, { status: 401 });
+  if (gate.error) return gate.error;
 
-  const orders = await listOrders(user.id);
+  const orders = await listOrders(gate.user.tenantId);
   timer.mark("fetch");
   timer.log("GET /api/orders", 200);
-  return NextResponse.json({ success: true, data: { orders } });
+  return ok({ orders });
 }

@@ -1,4 +1,5 @@
 import { getTenantPool } from "./tenant-db";
+import { cacheDel, menuBrandCacheKey, publicMenuCacheKey } from "./cache";
 
 // restaurant_cafe_management_os.storefront_sites — see scripts/migrations/004_storefront_sites.sql
 // for why this table has no RLS (it's a public slug -> tenant_id routing table; see that file's
@@ -75,6 +76,8 @@ export async function provisionSite(
      RETURNING tenant_id AS "tenantId", slug, theme_id AS "themeId", status, error_message AS "errorMessage", provisioned_at AS "provisionedAt"`,
     [tenantId, slug, input.themeId],
   );
+  await cacheDel(menuBrandCacheKey(tenantId));
+  await cacheDel(publicMenuCacheKey(tenantId));
   return res.rows[0];
 }
 
@@ -91,13 +94,15 @@ export async function selectTheme(tenantId: string, themeId: string): Promise<vo
       tenantId,
       themeId,
     ]);
-    return;
+  } else {
+    await getTenantPool().query(
+      `INSERT INTO restaurant_cafe_management_os.storefront_sites (tenant_id, slug, theme_id, status, updated_at)
+       VALUES ($1, $2, $3, 'pending', now())`,
+      [tenantId, `pending-${tenantId.slice(0, 8)}`, themeId],
+    );
   }
-  await getTenantPool().query(
-    `INSERT INTO restaurant_cafe_management_os.storefront_sites (tenant_id, slug, theme_id, status, updated_at)
-     VALUES ($1, $2, $3, 'pending', now())`,
-    [tenantId, `pending-${tenantId.slice(0, 8)}`, themeId],
-  );
+  await cacheDel(menuBrandCacheKey(tenantId));
+  await cacheDel(publicMenuCacheKey(tenantId));
 }
 
 export async function markSiteError(tenantId: string, message: string): Promise<void> {

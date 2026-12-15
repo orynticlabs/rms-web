@@ -46,6 +46,8 @@ import {
   type Product,
   type DiningTable,
 } from "@/lib/pos-api";
+import { useVoiceAnnouncer } from "@/hooks";
+import type { AnnounceableOrder } from "@/lib/voice-announcer";
 
 interface CartLine {
   key: string;
@@ -76,6 +78,7 @@ export default function PosPage() {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [configuring, setConfiguring] = useState<Product | null>(null);
   const [placing, setPlacing] = useState(false);
+  const { announceNewOrder } = useVoiceAnnouncer();
 
   // Bootstrap: outlet -> categories + tables, once a JWT session exists (see login page's
   // best-effort desktopLogin()). A missing/expired token surfaces here as a clear error instead
@@ -194,6 +197,14 @@ export default function PosPage() {
         })),
       });
       toast.success(`Order placed — ${money(Number(order.subtotal))}`);
+      const tableLabel = orderType === "dine_in" ? (tables.find((t) => t.id === tableId)?.label ?? null) : null;
+      const announceable: AnnounceableOrder = {
+        shortId: order.id.slice(0, 6).toUpperCase(),
+        tableLabel,
+        orderType: orderType === "dine_in" ? "dine-in" : "takeaway",
+        items: cart.map((l) => ({ name: l.product.name, quantity: l.quantity })),
+      };
+      announceNewOrder(announceable, "pos");
       setCart([]);
       setTableId(null);
       // Table occupancy may have just flipped (dine-in auto-opens a session) — refresh so the

@@ -1,5 +1,5 @@
 import { fail, ok, PHONE_RE } from "@/lib/api";
-import { createReservation } from "@/lib/reservations";
+import { createReservation, ReservationError } from "@/lib/reservations";
 import { parseReservationBody } from "@/lib/reservation-input";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { StepTimer } from "@/lib/request-log";
@@ -28,8 +28,16 @@ export async function POST(request: Request) {
   if ("error" in parsed) return fail(400, parsed.code, parsed.error);
   if (!PHONE_RE.test(parsed.input.customerPhone)) return fail(400, "INVALID_PHONE", "Please enter a valid phone number.");
 
-  const reservation = await createReservation(tenantId, parsed.input, "website");
-  timer.mark("create");
-  timer.log(ROUTE, 200);
-  return ok({ reservation: { id: reservation.id, reservedFor: reservation.reservedFor, partySize: reservation.partySize } });
+  try {
+    const reservation = await createReservation(tenantId, parsed.input, "website");
+    timer.mark("create");
+    timer.log(ROUTE, 200);
+    return ok({ reservation: { id: reservation.id, reservedFor: reservation.reservedFor, partySize: reservation.partySize } });
+  } catch (err) {
+    if (err instanceof ReservationError) {
+      timer.log(ROUTE, 409);
+      return fail(409, "DUPLICATE_BOOKING", err.message);
+    }
+    throw err;
+  }
 }

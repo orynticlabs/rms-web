@@ -16,15 +16,20 @@ export interface ThemeLibraryEntry {
 
 export interface ThemeLibrary {
   themes: ThemeLibraryEntry[];
+  /** True once this tenant's public URL has been successfully generated
+   * (storefront_sites.status === "ready") — theme selection is locked to `current` at that point.
+   * Mirrors the same check POST /api/themes/select enforces server-side; this is just so the UI
+   * can show "Locked"/explain why without guessing. */
+  locked: boolean;
 }
 
-export async function getThemeLibrary(userId: string): Promise<ThemeLibrary> {
-  const site = await getSiteByTenant(userId).catch(() => null);
+export async function getThemeLibrary(tenantId: string): Promise<ThemeLibrary> {
+  const site = await getSiteByTenant(tenantId).catch(() => null);
   const themes = THEME_PACKAGES.map(({ manifest }): ThemeLibraryEntry => ({
     themeId: manifest.id,
     name: manifest.name,
     description: manifest.description,
     current: site?.themeId === manifest.id,
   }));
-  return { themes };
+  return { themes, locked: site?.status === "ready" };
 }

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, Check } from "lucide-react";
+import { ArrowLeft, Check, Lock } from "lucide-react";
 import { AppShell } from "@/components/dashboard/AppShell";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { ThemePreviewPane } from "@/components/themes/ThemePreviewPane";
@@ -17,6 +17,7 @@ export default function ThemeDetailPage() {
   const params = useParams<{ themeId: string }>();
   const pkg = THEME_PACKAGES.find((p) => p.manifest.id === params.themeId);
   const [theme, setTheme] = useState<ThemeLibraryEntry | null>(null);
+  const [locked, setLocked] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const load = () =>
@@ -25,6 +26,7 @@ export default function ThemeDetailPage() {
       .then((body: { success?: boolean; data?: ThemeLibrary }) => {
         const found = body.data?.themes.find((t) => t.themeId === params.themeId);
         if (body.success && found) setTheme(found);
+        setLocked(Boolean(body.data?.locked));
       })
       .catch(() => {});
 
@@ -36,8 +38,11 @@ export default function ThemeDetailPage() {
     setSaving(true);
     try {
       const res = await fetch("/api/themes/select", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ themeId: params.themeId }) });
-      const body = (await res.json().catch(() => null)) as { success?: boolean; error?: { message: string } } | null;
-      if (!res.ok || !body?.success) throw new Error(body?.error?.message ?? "Couldn't select this theme.");
+      const body = (await res.json().catch(() => null)) as { success?: boolean; error?: { code?: string; message: string } } | null;
+      if (!res.ok || !body?.success) {
+        if (body?.error?.code === "THEME_LOCKED") setLocked(true);
+        throw new Error(body?.error?.message ?? "Couldn't select this theme.");
+      }
       toast.success(`Now using ${pkg?.manifest.name}`);
       await load();
     } catch (err) {
@@ -71,12 +76,23 @@ export default function ThemeDetailPage() {
             <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-success">
               <Check className="h-4 w-4" /> This is your live website theme
             </span>
+          ) : locked ? (
+            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-muted-foreground">
+              <Lock className="h-3.5 w-3.5" /> Locked
+            </span>
           ) : (
             <Button onClick={useTheme} disabled={saving}>
               {saving ? "Saving…" : "Use this theme"}
             </Button>
           )}
         </div>
+
+        {locked && !theme?.current && (
+          <div className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-muted px-4 py-3 text-[12.5px] text-muted-foreground">
+            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>Your website&apos;s public URL has already been generated, so the theme is locked and can&apos;t be changed.</span>
+          </div>
+        )}
 
         <ThemePreviewPane theme={{ manifest: pkg.manifest, config: pkg.config, source: "package", registeredAt: "", updatedAt: "" }} />
       </div>

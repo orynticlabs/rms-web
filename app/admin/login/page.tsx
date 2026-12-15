@@ -5,10 +5,10 @@
 // with an active entitlement for this product can sign in here; everything else (wrong
 // password, unknown account, no entitlement, rate limit) surfaces as the server's message.
 
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ChefHat, KeyRound, Lock, Mail, ClipboardList, LineChart } from "lucide-react";
+import { ArrowLeft, ChefHat, KeyRound, Lock, Mail, ClipboardList, LineChart, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,8 +18,6 @@ import { Separator } from "@/components/ui/separator";
 import { onAutofillSync } from "@/lib/utils";
 import { desktopLogin } from "@/lib/backend-api";
 import { isDesktopApp } from "@/lib/desktop";
-
-const CATALOG_APP_URL = process.env.NEXT_PUBLIC_CATALOG_APP_URL ?? "https://catalog.orynticlabs.com";
 
 const highlights = [
   {
@@ -39,7 +37,7 @@ const highlights = [
   },
 ];
 
-type Step = "login" | "forgot";
+type Step = "login" | "forgot-email" | "forgot-otp" | "forgot-reset" | "forgot-done";
 
 // public/orynticlabs-logo.png is black text on a transparent background (4202×577, ~7.3:1).
 function BrandLockup() {
@@ -62,6 +60,139 @@ function LoginForm() {
   const [error, setError] = useState<string | null>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+
+  // Forgot-password flow state — kept separate from the sign-in fields above.
+  const [resetEmail, setResetEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [devOtp, setDevOtp] = useState<string | null>(null);
+  // Resend-code cooldown — seconds remaining until "Resend code" is clickable again. Mirrors the
+  // server's own per-email cooldown (see RESEND_COOLDOWN_SECONDS in forgot-password/route.ts);
+  // this is UX only, the server is the real enforcement, so the two can drift slightly (e.g. a
+  // network-slow request) without anything breaking — the server will just reject an early resend
+  // and hand back a fresh retryAfterSeconds to resync this countdown.
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const id = setInterval(() => setResendCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(id);
+  }, [resendCooldown]);
+
+  const startForgotPassword = () => {
+    setError(null);
+    setResetEmail(emailRef.current?.value.trim() || email);
+    setOtp("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setDevOtp(null);
+    setResendCooldown(0);
+    setStep("forgot-email");
+  };
+
+  const handleSendOtp = async () => {
+    if (isSubmitting || resendCooldown > 0) return;
+    if (!resetEmail || !/^\S+@\S+\.\S+$/.test(resetEmail)) {
+      setError("Enter a valid email address.");
+      return;
+    }
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: resetEmail }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        error?: { message: string; code?: string; retryAfterSeconds?: number };
+        data?: { message: string; devOtp?: string; resendAfterSeconds?: number };
+      } | null;
+      if (!res.ok || !data?.success) {
+        // A too-soon resend still starts (or resyncs) the countdown from the server's real
+        // remaining time, instead of leaving the button clickable while the server keeps rejecting it.
+        if (data?.error?.code === "RESEND_COOLDOWN" && data.error.retryAfterSeconds) {
+          setResendCooldown(data.error.retryAfterSeconds);
+        }
+        setError(data?.error?.message ?? "Something went wrong. Please try again.");
+        return;
+      }
+      setDevOtp(data.data?.devOtp ?? null);
+      setResendCooldown(data.data?.resendAfterSeconds ?? 30);
+      setStep("forgot-otp");
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (isSubmitting) return;
+    if (!/^\d{6}$/.test(otp)) {
+      setError("Enter the 6-digit code from your email.");
+      return;
+    }
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/forgot-password/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: resetEmail, otp }),
+      });
+      const data = (await res.json().catch(() => null)) as { success?: boolean; error?: { message: string } } | null;
+      if (!res.ok || !data?.success) {
+        setError(data?.error?.message ?? "Incorrect or expired code.");
+        return;
+      }
+      setStep("forgot-reset");
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (isSubmitting) return;
+    if (newPassword.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("Passwords don't match.");
+      return;
+    }
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: resetEmail, otp, newPassword }),
+      });
+      const data = (await res.json().catch(() => null)) as { success?: boolean; error?: { message: string } } | null;
+      if (!res.ok || !data?.success) {
+        setError(data?.error?.message ?? "Something went wrong. Please try again.");
+        return;
+      }
+      setStep("forgot-done");
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const backToSignIn = () => {
+    setError(null);
+    setEmail(resetEmail);
+    setPassword("");
+    setStep("login");
+  };
 
   const redirectAfterLogin = () => {
     const from = searchParams.get("from") ?? "";
@@ -218,10 +349,7 @@ function LoginForm() {
                     <Label htmlFor="password">Password</Label>
                     <button
                       type="button"
-                      onClick={() => {
-                        setError(null);
-                        setStep("forgot");
-                      }}
+                      onClick={startForgotPassword}
                       className="text-[11.5px] text-muted-foreground hover:text-foreground"
                     >
                       Forgot password?
@@ -259,32 +387,174 @@ function LoginForm() {
                 </p>
               </div>
             </>
-          ) : (
+          ) : step === "forgot-email" ? (
             <>
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-[22px] font-semibold tracking-tight">Forgot password?</h2>
-                  <p className="mt-1 text-[13px] text-muted-foreground">Your password is reset from your catalog account.</p>
+                  <p className="mt-1 text-[13px] text-muted-foreground">We&apos;ll email you a 6-digit code.</p>
                 </div>
                 <div className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-foreground text-background">
                   <KeyRound className="h-4 w-4" />
                 </div>
               </div>
 
-              <div className="mt-6 space-y-4">
-                <div className="rounded-xl border border-border bg-surface-muted/60 p-4 text-[13px] leading-relaxed text-muted-foreground">
-                  This sign-in uses the same account as the catalog site, so password reset happens
-                  there — it&apos;ll apply here too.
+              <div className="mt-6 space-y-4" onKeyDown={(e) => e.key === "Enter" && !isSubmitting && handleSendOtp()}>
+                <div className="space-y-1.5">
+                  <Label htmlFor="reset-email">Work email</Label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="reset-email"
+                      type="email"
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      className="h-10 pl-10"
+                      placeholder="you@restaurant.com"
+                      autoComplete="email"
+                      autoFocus
+                    />
+                  </div>
                 </div>
 
-                <Button className="h-10 w-full" asChild>
-                  <a href={`${CATALOG_APP_URL}/forgot-password`} target="_blank" rel="noopener">
-                    Reset password on catalog
-                  </a>
+                {error && (
+                  <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-[12.5px] text-destructive">
+                    {error}
+                  </div>
+                )}
+
+                <Button className="h-10 w-full" onClick={handleSendOtp} disabled={isSubmitting}>
+                  {isSubmitting ? "Sending code…" : "Send code"}
                 </Button>
 
-                <Button variant="outline" className="h-10 w-full" onClick={() => setStep("login")}>
+                <Button variant="outline" className="h-10 w-full" onClick={backToSignIn}>
                   <ArrowLeft className="mr-2 h-4 w-4" />
+                  Back to sign in
+                </Button>
+              </div>
+            </>
+          ) : step === "forgot-otp" ? (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-[22px] font-semibold tracking-tight">Enter the code</h2>
+                  <p className="mt-1 text-[13px] text-muted-foreground">We sent a 6-digit code to {resetEmail}.</p>
+                </div>
+                <div className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-foreground text-background">
+                  <ShieldCheck className="h-4 w-4" />
+                </div>
+              </div>
+
+              <div className="mt-6 space-y-4" onKeyDown={(e) => e.key === "Enter" && !isSubmitting && handleVerifyOtp()}>
+                {devOtp && (
+                  <div className="rounded-xl border border-border bg-surface-muted/60 p-3 text-[12.5px] text-muted-foreground">
+                    SMTP isn&apos;t configured yet — dev-only code: <span className="font-mono font-semibold text-foreground">{devOtp}</span>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="otp">6-digit code</Label>
+                  <Input
+                    id="otp"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    className="h-10 text-center font-mono text-lg tracking-[0.3em]"
+                    placeholder="000000"
+                    inputMode="numeric"
+                    maxLength={6}
+                    autoFocus
+                  />
+                </div>
+
+                {error && (
+                  <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-[12.5px] text-destructive">
+                    {error}
+                  </div>
+                )}
+
+                <Button className="h-10 w-full" onClick={handleVerifyOtp} disabled={isSubmitting}>
+                  {isSubmitting ? "Verifying…" : "Verify code"}
+                </Button>
+
+                <div className="flex items-center justify-between gap-2 text-[12px]">
+                  <button type="button" onClick={() => setStep("forgot-email")} className="text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 inline h-3.5 w-3.5" />
+                    Change email
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSendOtp}
+                    disabled={isSubmitting || resendCooldown > 0}
+                    className="text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:text-muted-foreground"
+                  >
+                    {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : "Resend code"}
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : step === "forgot-reset" ? (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-[22px] font-semibold tracking-tight">Set a new password</h2>
+                  <p className="mt-1 text-[13px] text-muted-foreground">Choose a new password for {resetEmail}.</p>
+                </div>
+                <div className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-foreground text-background">
+                  <Lock className="h-4 w-4" />
+                </div>
+              </div>
+
+              <div className="mt-6 space-y-4" onKeyDown={(e) => e.key === "Enter" && !isSubmitting && handleResetPassword()}>
+                <div className="space-y-1.5">
+                  <Label htmlFor="new-password">New password</Label>
+                  <PasswordInput
+                    id="new-password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="h-10"
+                    placeholder="At least 8 characters"
+                    autoComplete="new-password"
+                    autoFocus
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="confirm-password">Confirm password</Label>
+                  <PasswordInput
+                    id="confirm-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="h-10"
+                    placeholder="Re-enter the new password"
+                    autoComplete="new-password"
+                  />
+                </div>
+
+                {error && (
+                  <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-[12.5px] text-destructive">
+                    {error}
+                  </div>
+                )}
+
+                <Button className="h-10 w-full" onClick={handleResetPassword} disabled={isSubmitting}>
+                  {isSubmitting ? "Updating…" : "Update password"}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-[22px] font-semibold tracking-tight">Password updated</h2>
+                  <p className="mt-1 text-[13px] text-muted-foreground">Sign in with your new password.</p>
+                </div>
+                <div className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-foreground text-background">
+                  <CheckCircle2 className="h-4 w-4" />
+                </div>
+              </div>
+
+              <div className="mt-6">
+                <Button className="h-10 w-full" onClick={backToSignIn}>
                   Back to sign in
                 </Button>
               </div>

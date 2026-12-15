@@ -1,11 +1,11 @@
-import { requireUser, fail, ok, UUID_RE } from "@/lib/api";
+import { requirePermission, fail, ok, UUID_RE } from "@/lib/api";
 import { deleteTable, listTables, updateTable, TABLE_LABEL_RE, type StaffTableStatus } from "@/lib/tables";
 
 type RouteCtx = { params: Promise<{ id: string }> };
 const STAFF_STATUSES: StaffTableStatus[] = ["free", "reserved", "cleaning"];
 
 export async function PATCH(request: Request, { params }: RouteCtx) {
-  const gate = await requireUser();
+  const gate = await requirePermission("tables", "write");
   if (gate.error) return gate.error;
   const { id } = await params;
   if (!UUID_RE.test(id)) return fail(404, "NOT_FOUND", "Table not found.");
@@ -29,19 +29,19 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
   }
 
   try {
-    await updateTable(gate.user.id, id, patch);
+    await updateTable(gate.user.tenantId, id, patch);
   } catch (err) {
     if ((err as { code?: string }).code === "23505") return fail(409, "DUPLICATE_LABEL", "Another table already uses that label.");
     throw err;
   }
-  return ok({ tables: await listTables(gate.user.id) });
+  return ok({ tables: await listTables(gate.user.tenantId) });
 }
 
 export async function DELETE(_request: Request, { params }: RouteCtx) {
-  const gate = await requireUser();
+  const gate = await requirePermission("tables", "write");
   if (gate.error) return gate.error;
   const { id } = await params;
   if (!UUID_RE.test(id)) return fail(404, "NOT_FOUND", "Table not found.");
-  await deleteTable(gate.user.id, id);
-  return ok({ tables: await listTables(gate.user.id) });
+  await deleteTable(gate.user.tenantId, id);
+  return ok({ tables: await listTables(gate.user.tenantId) });
 }

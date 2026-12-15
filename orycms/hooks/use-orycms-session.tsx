@@ -2,12 +2,21 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { roleLabel, type StaffRole } from "@/lib/roles";
+import { permissionStrings } from "@/lib/permissions";
 
-// Backed by /api/auth/me, which checks the local session (see orycms/lib/session.ts). This app
-// has no separate staff/role system yet, so any signed-in user gets full permissions ("*").
+// Backed by /api/auth/me, which checks the local session (see orycms/lib/session.ts). Roles are
+// real and assigned (scripts/migrations/015_staff_roles.sql, orycms/lib/roles.ts) and
+// `permissions` reflects the signed-in account's actual role (orycms/lib/permissions.ts) — this
+// is the CLIENT-side half of enforcement (nav filtering, page guards via RequirePermission). The
+// server independently re-checks every gated API route; a hidden nav item here is convenience,
+// not the security boundary.
 
 export interface OryCMSSessionUser {
   id: string;
+  tenantId: string;
+  role: StaffRole;
+  userId: string;
   name: string | null;
   email: string;
   phone: string | null;
@@ -39,8 +48,12 @@ export function OryCMSSessionProvider({ children }: { children: React.ReactNode 
       const body = (await res.json().catch(() => null)) as { success?: boolean; data?: { user: OryCMSSessionUser | null } } | null;
       const nextUser = res.ok && body?.success ? body.data?.user ?? null : null;
       setUser(nextUser);
-      if (!nextUser && pathname !== "/admin/login") {
-        router.replace(`/admin/login?from=${encodeURIComponent(pathname)}`);
+      // Two separate shells share this one provider (app/admin and the mobile app/waiter panel —
+      // see app/waiter/layout.tsx) — redirect back to whichever shell's own login page, not
+      // always /admin/login, or a signed-out waiter would bounce into the desktop admin login.
+      const loginPath = pathname.startsWith("/waiter") ? "/waiter/login" : "/admin/login";
+      if (!nextUser && pathname !== loginPath) {
+        router.replace(`${loginPath}?from=${encodeURIComponent(pathname)}`);
       }
     } catch {
       setUser(null);
@@ -58,8 +71,8 @@ export function OryCMSSessionProvider({ children }: { children: React.ReactNode 
   const value = useMemo<OryCMSSessionState>(
     () => ({
       user,
-      roleName: user ? "Owner" : null,
-      permissions: user ? ["*"] : [],
+      roleName: user ? roleLabel(user.role) : null,
+      permissions: user ? permissionStrings(user.role) : [],
       loaded,
       refresh: load,
     }),

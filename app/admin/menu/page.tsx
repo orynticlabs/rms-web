@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { MenuShareDialog } from "@/components/menu/MenuShareDialog";
 import type { MenuCategory, MenuItem } from "@/lib/menu";
@@ -57,6 +58,15 @@ export default function MenuPage() {
   useEffect(() => {
     void loadAll();
   }, []);
+
+  const reloadCategories = async () => {
+    try {
+      const { categories: fetched } = await fetchJson<{ categories: MenuCategory[] }>("/api/menu/categories");
+      setCategories(fetched);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't reload categories.");
+    }
+  };
 
   const visibleItems = activeCategory === "all" ? items : items.filter((i) => i.categoryId === activeCategory);
 
@@ -113,6 +123,7 @@ export default function MenuPage() {
                   activeCategory === c.id ? "bg-foreground text-background" : "border border-border bg-surface text-muted-foreground hover:text-foreground",
                 )}
               >
+                {"— ".repeat(c.depth)}
                 {c.name} ({items.filter((i) => i.categoryId === c.id).length})
               </button>
             ))}
@@ -219,7 +230,7 @@ export default function MenuPage() {
         )}
       </div>
 
-      <CategoriesDialog open={categoriesDialogOpen} onOpenChange={setCategoriesDialogOpen} categories={categories} onChanged={setCategories} />
+      <CategoriesDialog open={categoriesDialogOpen} onOpenChange={setCategoriesDialogOpen} categories={categories} onChanged={reloadCategories} />
       <MenuShareDialog open={shareOpen} onOpenChange={setShareOpen} />
     </AppShell>
   );
@@ -234,21 +245,23 @@ function CategoriesDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories: MenuCategory[];
-  onChanged: (categories: MenuCategory[]) => void;
+  onChanged: () => Promise<void>;
 }) {
   const [newName, setNewName] = useState("");
+  const [newParentId, setNewParentId] = useState<string>("none");
   const [busy, setBusy] = useState(false);
 
   const handleAdd = async () => {
     if (!newName.trim()) return;
     setBusy(true);
     try {
-      const { category } = await fetchJson<{ category: MenuCategory }>("/api/menu/categories", {
+      await fetchJson<{ category: MenuCategory }>("/api/menu/categories", {
         method: "POST",
-        body: JSON.stringify({ name: newName.trim(), sortOrder: categories.length }),
+        body: JSON.stringify({ name: newName.trim(), sortOrder: categories.length, parentId: newParentId === "none" ? null : newParentId }),
       });
-      onChanged([...categories, category]);
+      await onChanged();
       setNewName("");
+      setNewParentId("none");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't add category.");
     } finally {
@@ -259,7 +272,7 @@ function CategoriesDialog({
   const handleDelete = async (id: string) => {
     try {
       await fetchJson(`/api/menu/categories/${id}`, { method: "DELETE" });
-      onChanged(categories.filter((c) => c.id !== id));
+      await onChanged();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't delete category.");
     }
@@ -267,22 +280,36 @@ function CategoriesDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[420px]">
+      <DialogContent className="max-w-[460px]">
         <DialogHeader>
           <DialogTitle>Categories</DialogTitle>
-          <DialogDescription>Group items on the menu — e.g. Hot Coffee, Bakes, Sandwiches.</DialogDescription>
+          <DialogDescription>Group items on the menu, nested as deep as you like — e.g. Food &gt; Starters &gt; Veg Starters.</DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
           {categories.map((c) => (
-            <div key={c.id} className="flex items-center justify-between rounded-md border border-border px-3 py-2">
+            <div key={c.id} className="flex items-center justify-between rounded-md border border-border px-3 py-2" style={{ marginLeft: c.depth * 16 }}>
               <span className="text-[12.5px]">{c.name}</span>
               <button onClick={() => handleDelete(c.id)} className="grid h-6 w-6 place-items-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
           ))}
-          <div className="flex gap-1.5 pt-1">
-            <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="New category" onKeyDown={(e) => e.key === "Enter" && handleAdd()} />
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="New category" onKeyDown={(e) => e.key === "Enter" && handleAdd()} className="min-w-[140px] flex-1" />
+            <Select value={newParentId} onValueChange={setNewParentId}>
+              <SelectTrigger className="w-[160px]">
+                <SelectValue placeholder="Top-level" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Top-level</SelectItem>
+                {categories.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {"— ".repeat(c.depth)}
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Button onClick={handleAdd} disabled={busy || !newName.trim()}>
               Add
             </Button>

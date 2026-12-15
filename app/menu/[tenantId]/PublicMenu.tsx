@@ -77,9 +77,11 @@ function VegMark({ veg }: { veg: boolean }) {
   );
 }
 
+const MENU_POLL_MS = 20_000;
+
 export function PublicMenu({
   brand,
-  items,
+  items: initialItems,
   tenantId,
   allowDineIn,
   table,
@@ -94,6 +96,28 @@ export function PublicMenu({
   // A paused QR code can't order to its table — the guest can still browse and order takeaway.
   const tableLabel = table && !table.paused ? table.label : null;
   const [tabVersion, setTabVersion] = useState(0);
+
+  // So an admin's edit (price, availability, a new item) shows up on an already-open customer
+  // tab without them reloading — the page itself is server-rendered once per visit, so without
+  // this the menu would otherwise be frozen at whatever it looked like when the page loaded.
+  const [items, setItems] = useState(initialItems);
+  useEffect(() => {
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/public/menu/${tenantId}`, { cache: "no-store" });
+        const body = (await res.json().catch(() => null)) as { success?: boolean; data?: { items: PublicMenuItem[] } } | null;
+        if (!cancelled && body?.success && body.data) setItems(body.data.items);
+      } catch {
+        // Silent — the customer keeps using whatever menu is already loaded; next poll retries.
+      }
+    };
+    const interval = setInterval(poll, MENU_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [tenantId]);
   useThemeFonts([settings.typography.headingFont, settings.typography.bodyFont, settings.typography.accentFont ?? ""]);
   const contact = contactOf(settings);
   const hours = hoursOf(settings);

@@ -49,8 +49,29 @@ export async function listReservations(tenantId: string): Promise<Reservation[]>
   });
 }
 
+export class ReservationError extends Error {}
+
+const ACTIVE_STATUSES = ["new", "confirmed", "seated"] as const;
+/** A table turn is assumed to run about this long either side of a booking — two reservations
+ * for the same table inside this window can't both be honoured. */
+const TABLE_CONFLICT_WINDOW_MINUTES = 90;
+
 export async function createReservation(tenantId: string, input: ReservationInput, source: "website" | "staff"): Promise<Reservation> {
   return withTenant(tenantId, async (client) => {
+    // Duplicate-booking prevention: the same guest (by phone) requesting the same exact slot
+    // twice is almost always a double form-submit or a retried request, not two real bookings —
+    // reject rather than silently creating a second row the front desk would have to notice and
+    // merge by hand. Declined/cancelled/no-show attempts don't block a fresh one.
+    const dupe = await client.query(
+      `SELECT 1 FROM restaurant_cafe_management_os.reservations
+        WHERE tenant_id = $1 AND customer_phone = $2 AND reserved_for = $3 AND status = ANY($4::text[])
+        LIMIT 1`,
+      [tenantId, input.customerPhone, input.reservedFor, ACTIVE_STATUSES],
+    );
+    if (dupe.rowCount && dupe.rowCount > 0) {
+      throw new ReservationError("You already have a booking for this date and time — check your messages for the confirmation, or call us to change it.");
+    }
+
     const ins = await client.query(
       `INSERT INTO restaurant_cafe_management_os.reservations (tenant_id, customer_name, customer_phone, party_size, reserved_for, notes, source, status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
@@ -76,8 +97,28 @@ export async function updateReservation(
   id: string,
   patch: { status?: ReservationStatus; tableId?: string | null },
 ): Promise<void> {
-  await withTenant(tenantId, (client) =>
-    client.query(
+  await withTenant(tenantId, async (client) => {
+    // Table-availability validation: assigning a table to this booking is blocked if that same
+    // table is already promised to a DIFFERENT active reservation inside the conflict window —
+    // staff would otherwise double-book a table without any signal until both parties show up.
+    if (patch.tableId) {
+      const target = await client.query(`SELECT reserved_for FROM restaurant_cafe_management_os.reservations WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+      const reservedFor = target.rows[0]?.reserved_for;
+      if (reservedFor) {
+        const conflict = await client.query(
+          `SELECT 1 FROM restaurant_cafe_management_os.reservations
+            WHERE tenant_id = $1 AND table_id = $2 AND id <> $3 AND status = ANY($4::text[])
+              AND abs(extract(epoch FROM (reserved_for - $5::timestamptz))) < $6 * 60
+            LIMIT 1`,
+          [tenantId, patch.tableId, id, ACTIVE_STATUSES, reservedFor, TABLE_CONFLICT_WINDOW_MINUTES],
+        );
+        if (conflict.rowCount && conflict.rowCount > 0) {
+          throw new ReservationError(`That table already has another booking within ${TABLE_CONFLICT_WINDOW_MINUTES} minutes of this one — choose a different table or time.`);
+        }
+      }
+    }
+
+    await client.query(
       `UPDATE restaurant_cafe_management_os.reservations
           SET status = COALESCE($3, status),
               table_id = CASE WHEN $4::boolean THEN $5::uuid ELSE table_id END,
@@ -87,6 +128,6 @@ export async function updateReservation(
           AND ($5::uuid IS NULL OR EXISTS (
                 SELECT 1 FROM restaurant_cafe_management_os.dining_tables WHERE id = $5::uuid AND tenant_id = $2))`,
       [id, tenantId, patch.status ?? null, patch.tableId !== undefined, patch.tableId ?? null],
-    ),
-  );
+    );
+  });
 }

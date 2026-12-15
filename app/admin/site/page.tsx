@@ -107,7 +107,7 @@ export default function SitePage() {
 
   return (
     <AppShell section="My Website">
-      <div className="p-6 lg:p-8 max-w-[760px] mx-auto space-y-6">
+      <div className="p-6 lg:p-8 max-w-[1400px] mx-auto space-y-6">
         <PageHeader eyebrow="Online Presence" title="My Website" description="Your selected theme, live at a dedicated URL customers can visit." />
 
         {loading ? (

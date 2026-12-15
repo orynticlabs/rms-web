@@ -53,7 +53,7 @@ export default function IntegrationsPage() {
 
   return (
     <AppShell section="Integrations">
-      <div className="mx-auto max-w-[1000px] space-y-6 p-6 lg:p-8">
+      <div className="mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8">
         <PageHeader eyebrow="System" title="Integrations" description="Connect delivery apps, payments and other tools you already use." />
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

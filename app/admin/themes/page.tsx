@@ -5,11 +5,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { RefreshCw } from "lucide-react";
+import { Check, Lock, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/dashboard/AppShell";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { ThemeThumbnail } from "@/components/themes/ThemeThumbnail";
-import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { packageThemes } from "@/themes";
 import type { ThemeLibrary } from "@/lib/theme-plans";
@@ -46,6 +45,13 @@ export default function ThemesLibraryPage() {
           description={current ? `Your website currently uses ${current.name}.` : "Pick a theme for your digital menu and website."}
           actions={[{ label: "Refresh", icon: RefreshCw, onClick: () => load() }]}
         />
+
+        {library?.locked && (
+          <div className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-muted px-4 py-3 text-[12.5px] text-muted-foreground">
+            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>Your website&apos;s public URL has already been generated, so the theme is locked and can&apos;t be changed.</span>
+          </div>
+        )}
 
         {error && (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-[12.5px] text-destructive">
@@ -89,10 +95,16 @@ export default function ThemesLibraryPage() {
                           <div className="truncate text-[13.5px] font-semibold text-foreground">{theme.name}</div>
                           <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">{theme.description}</p>
                         </div>
-                        {theme.current && (
+                        {theme.current ? (
                           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[10.5px] font-semibold text-success">
                             <Check className="h-3 w-3" /> Your theme
                           </span>
+                        ) : (
+                          library?.locked && (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-[10.5px] font-semibold text-muted-foreground">
+                              <Lock className="h-3 w-3" /> Locked
+                            </span>
+                          )
                         )}
                       </div>
                     </div>

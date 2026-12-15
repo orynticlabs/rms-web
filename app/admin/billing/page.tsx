@@ -63,6 +63,10 @@ export default function BillingPage() {
   const [error, setError] = useState<string | null>(null);
   const [settling, setSettling] = useState<Bill | null>(null);
   const [settingUpRates, setSettingUpRates] = useState(false);
+  const [generatingFor, setGeneratingFor] = useState<DiningTable | null>(null);
+  const [discountType, setDiscountType] = useState<"none" | DiscountType>("none");
+  const [discountValue, setDiscountValue] = useState("");
+  const [generating, setGenerating] = useState(false);
 
   const load = async (outletId: string) => {
     const [fetchedTables, fetchedBills, fetchedTaxRules, fetchedServiceCharges] = await Promise.all([
@@ -111,14 +115,27 @@ export default function BillingPage() {
 
   const refresh = () => outlet && load(outlet.id).catch(() => {});
 
-  const handleGenerateBill = async (table: DiningTable) => {
-    if (!outlet || !table.activeSession) return;
+  const openGenerateDialog = (table: DiningTable) => {
+    setGeneratingFor(table);
+    setDiscountType("none");
+    setDiscountValue("");
+  };
+
+  const handleGenerateBill = async () => {
+    if (!outlet || !generatingFor?.activeSession) return;
+    setGenerating(true);
     try {
-      const bill = await createBill(outlet.id, { tableSessionId: table.activeSession.id });
-      toast.success(`Bill generated for ${table.name ?? table.label} — ${money(Number(bill.grandTotal))}`);
+      const bill = await createBill(outlet.id, {
+        tableSessionId: generatingFor.activeSession.id,
+        ...(discountType !== "none" && Number(discountValue) > 0 ? { discountType, discountValue: Number(discountValue) } : {}),
+      });
+      toast.success(`Bill generated for ${generatingFor.name ?? generatingFor.label} — ${money(Number(bill.grandTotal))}`);
+      setGeneratingFor(null);
       refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't generate the bill.");
+    } finally {
+      setGenerating(false);
     }
   };
 
@@ -193,7 +210,7 @@ export default function BillingPage() {
                   <span className="text-[13.5px] font-medium">{table.name ?? table.label}</span>
                   <Badge variant="secondary">{table.displayStatus}</Badge>
                 </div>
-                <Button size="sm" onClick={() => handleGenerateBill(table)}>
+                <Button size="sm" onClick={() => openGenerateDialog(table)}>
                   Generate bill
                 </Button>
               </div>
@@ -213,6 +230,49 @@ export default function BillingPage() {
           </div>
         </section>
       </div>
+
+      {generatingFor && (
+        <Dialog open onOpenChange={(open) => !open && setGeneratingFor(null)}>
+          <DialogContent className="max-w-[360px]">
+            <DialogHeader>
+              <DialogTitle>Generate bill — {generatingFor.name ?? generatingFor.label}</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3">
+              <div>
+                <Label className="text-[12.5px]">Discount (optional)</Label>
+                <div className="mt-1.5 flex gap-2">
+                  <Select value={discountType} onValueChange={(v) => setDiscountType(v as "none" | DiscountType)}>
+                    <SelectTrigger className="w-[120px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">None</SelectItem>
+                      <SelectItem value="flat">Flat ₹</SelectItem>
+                      <SelectItem value="percent">Percent %</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={discountValue}
+                    onChange={(e) => setDiscountValue(e.target.value)}
+                    disabled={discountType === "none"}
+                    placeholder={discountType === "percent" ? "e.g. 10" : "e.g. 50"}
+                  />
+                </div>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setGeneratingFor(null)}>
+                Cancel
+              </Button>
+              <Button onClick={handleGenerateBill} disabled={generating}>
+                {generating ? "Generating…" : "Generate bill"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {settling && outlet && (
         <SettleDialog

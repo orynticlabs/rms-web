@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/session";
+import { hasPermission } from "@/lib/permissions";
+import { fail } from "@/lib/api";
 import { deleteMenuItem, getMenuItem, setMenuItemAvailability, upsertMenuItem, type MenuItemInput } from "@/lib/menu";
 
 type RouteCtx = { params: Promise<{ id: string }> };
@@ -36,12 +38,24 @@ function parseInput(id: string, body: unknown): MenuItemInput | null {
   };
 }
 
+/** Mirrors the required-field markers in app/admin/menu/[itemId]/page.tsx — enforced here too
+ * since client-side validation alone can be bypassed by a direct API call. isVeg/isAvailable are
+ * plain booleans with a default, so there's no "missing" state to check for those two. */
+function validateRequired(input: MenuItemInput): { code: string; message: string } | null {
+  if (input.images.length === 0) return { code: "INVALID_IMAGES", message: "Add at least one photo." };
+  if (!input.price || input.price <= 0) return { code: "INVALID_PRICE", message: "Price must be greater than 0." };
+  if (!input.categoryId) return { code: "INVALID_CATEGORY", message: "Pick a category." };
+  if (!input.description.replace(/<[^>]+>/g, "").trim()) return { code: "INVALID_DESCRIPTION", message: "Add a description." };
+  return null;
+}
+
 export async function GET(_request: Request, { params }: RouteCtx) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Please sign in." } }, { status: 401 });
+  if (!hasPermission(user.role, "menu", "read")) return fail(403, "FORBIDDEN", "Your role doesn't have access to this.");
 
   const { id } = await params;
-  const item = await getMenuItem(user.id, id);
+  const item = await getMenuItem(user.tenantId, id);
   if (!item) return NextResponse.json({ success: false, error: { code: "NOT_FOUND", message: "Item not found." } }, { status: 404 });
   return NextResponse.json({ success: true, data: { item } });
 }
@@ -53,12 +67,13 @@ export async function GET(_request: Request, { params }: RouteCtx) {
 export async function PATCH(request: Request, { params }: RouteCtx) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Please sign in." } }, { status: 401 });
+  if (!hasPermission(user.role, "menu", "write")) return fail(403, "FORBIDDEN", "Your role doesn't have access to this.");
 
   const { id } = await params;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
 
   if (body && typeof body.isAvailable === "boolean" && Object.keys(body).length === 1) {
-    await setMenuItemAvailability(user.id, id, body.isAvailable);
+    await setMenuItemAvailability(user.tenantId, id, body.isAvailable);
     return NextResponse.json({ success: true });
   }
 
@@ -66,19 +81,21 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
   if (!input) {
     return NextResponse.json({ success: false, error: { code: "INVALID_NAME", message: "Item name is required." } }, { status: 400 });
   }
-  if (input.price < 0) {
-    return NextResponse.json({ success: false, error: { code: "INVALID_PRICE", message: "Price can't be negative." } }, { status: 400 });
+  const invalid = validateRequired(input);
+  if (invalid) {
+    return NextResponse.json({ success: false, error: invalid }, { status: 400 });
   }
 
-  const item = await upsertMenuItem(user.id, input);
+  const item = await upsertMenuItem(user.tenantId, input);
   return NextResponse.json({ success: true, data: { item } });
 }
 
 export async function DELETE(_request: Request, { params }: RouteCtx) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Please sign in." } }, { status: 401 });
+  if (!hasPermission(user.role, "menu", "write")) return fail(403, "FORBIDDEN", "Your role doesn't have access to this.");
 
   const { id } = await params;
-  await deleteMenuItem(user.id, id);
+  await deleteMenuItem(user.tenantId, id);
   return NextResponse.json({ success: true });
 }

@@ -104,7 +104,7 @@ export default function ReservationsPage() {
 
   return (
     <AppShell section="Reservations">
-      <div className="mx-auto max-w-[1100px] space-y-5 p-6 lg:p-8">
+      <div className="mx-auto max-w-[1400px] space-y-5 p-6 lg:p-8">
         <PageHeader
           eyebrow="Tables & Floor"
           title="Reservations"

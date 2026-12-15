@@ -1,4 +1,6 @@
 export { useIsMobile } from "./use-mobile";
+export { useVoiceAnnouncer } from "./use-voice-announcer";
+export type { AnnounceOrigin } from "./use-voice-announcer";
 export {
   OryCMSSessionProvider,
   useOryCMSSession,

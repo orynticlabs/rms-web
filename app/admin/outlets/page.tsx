@@ -52,7 +52,7 @@ export default function OutletsPage() {
 
   return (
     <AppShell section="Outlets">
-      <div className="mx-auto max-w-[1000px] space-y-6 p-6 lg:p-8">
+      <div className="mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8">
         <PageHeader
           eyebrow="System"
           title="Outlets"

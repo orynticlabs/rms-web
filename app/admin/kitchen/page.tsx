@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/client-api";
 import type { Order, OrderStatus } from "@/lib/orders";
+import { useVoiceAnnouncer } from "@/hooks";
+import type { AnnounceableOrder } from "@/lib/voice-announcer";
 
 const POLL_MS = 5000;
 /** Doc: "delayed-order alerts". Amber after WARN, red after LATE minutes since the order came in. */
@@ -30,17 +32,28 @@ const LANES: { status: OrderStatus; title: string; next: OrderStatus; action: st
 const minutesSince = (iso: string, now: number) => Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
 const kot = (id: string) => id.slice(0, 6).toUpperCase();
 
+const toAnnounceable = (o: Order): AnnounceableOrder => ({
+  shortId: kot(o.id),
+  tableLabel: o.tableLabel,
+  orderType: o.orderType,
+  items: o.items.map((i) => ({ name: i.name, quantity: i.quantity })),
+});
+
 export default function KitchenDisplayPage() {
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const seen = useRef<Set<string> | null>(null);
+  const { announceNewOrder } = useVoiceAnnouncer();
 
   const load = async (manual = false) => {
     try {
       const { orders: fetched } = await api<{ orders: Order[] }>("/api/kitchen");
       if (seen.current) {
         const fresh = fetched.filter((o) => o.status === "new" && !seen.current!.has(o.id));
-        if (fresh.length) toast.message(`${fresh.length} new ticket${fresh.length > 1 ? "s" : ""}`, { description: fresh.map((o) => `KOT #${kot(o.id)}`).join(", ") });
+        if (fresh.length) {
+          toast.message(`${fresh.length} new ticket${fresh.length > 1 ? "s" : ""}`, { description: fresh.map((o) => `KOT #${kot(o.id)}`).join(", ") });
+          fresh.forEach((o) => announceNewOrder(toAnnounceable(o), "storefront"));
+        }
       }
       seen.current = new Set(fetched.map((o) => o.id));
       setOrders(fetched);
@@ -74,7 +87,7 @@ export default function KitchenDisplayPage() {
 
   return (
     <AppShell section="Kitchen Display">
-      <div className="mx-auto max-w-[1600px] space-y-5 p-6 lg:p-8">
+      <div className="mx-auto max-w-[1400px] space-y-5 p-6 lg:p-8">
         <PageHeader
           eyebrow="Service"
           title="Kitchen Display"

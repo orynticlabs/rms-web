@@ -13,7 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const FRONTEND_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const BACKEND_ROOT = path.join(FRONTEND_ROOT, "..", "restaurant-cafe-backend");
+const BACKEND_ROOT = path.join(FRONTEND_ROOT, "..", "rms-server");
 const RESOURCES_ROOT = path.join(FRONTEND_ROOT, "resources");
 
 function run(cmd, cwd) {
@@ -47,10 +47,11 @@ console.log(`Frontend copied to ${frontendResourceDir}`);
 // ── Backend: NestJS build ───────────────────────────────────────────────────
 console.log("\n=== Building backend (NestJS) ===");
 if (!existsSync(BACKEND_ROOT)) {
-  throw new Error(`Expected restaurant-cafe-backend at ${BACKEND_ROOT} (sibling directory).`);
+  throw new Error(`Expected rms-server at ${BACKEND_ROOT} (sibling directory).`);
 }
 run("npm run build", BACKEND_ROOT);
-run("npx prisma generate", BACKEND_ROOT);
+run("npx prisma generate --schema prisma/auth/schema.prisma", BACKEND_ROOT);
+run("npx prisma generate --schema prisma/business/schema.prisma", BACKEND_ROOT);
 
 const backendResourceDir = path.join(RESOURCES_ROOT, "backend");
 freshDir(backendResourceDir);

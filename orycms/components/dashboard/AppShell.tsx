@@ -32,8 +32,8 @@ export function AppShell({ children, section }: { children: React.ReactNode; sec
             <div className="flex-1">{children}</div>
             <footer className="border-t border-border bg-surface/65">
               <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-2 px-6 py-3 text-[11.5px] text-muted-foreground lg:px-8">
-                <span>© 2026 Restaurant &amp; Café Management OS · Powered by OryCMS</span>
-                <span>OryCMS {APP_VERSION}</span>
+                <span>© 2026 Catalog, Built By Oryntic Labs Private Limited</span>
+                <span>{APP_VERSION}</span>
               </div>
             </footer>
           </main>

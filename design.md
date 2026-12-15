@@ -20,23 +20,27 @@ is wide enough to actually fill a normal desktop window — it only centers with
 on very wide monitors, the same way Overview, Menu Items, Tables, Website Themes and Settings
 already behave.
 
-## Don't go narrower by default
+## No exceptions, no narrower default
 
-A new page defaults to `max-w-[1400px]`, matching Overview — not a narrower width like
-`max-w-[760px]` or `max-w-[1000px]` just because the content happens to be short today. A narrower
-root container reads as a visible, unintentional gap next to every other page in the sidebar nav,
-even if the content inside doesn't yet stretch that wide.
+Every page that renders inside `<AppShell>` uses `max-w-[1400px]`. Full stop — not "unless it's a
+short page" or "unless it's a single-form editor." That exact loophole is why this drifted in the
+first place: Categories (760px), the menu item editor (900px), Orders (1000px), Feedback (800px)
+and a dozen others were each narrowed one at a time because each one individually "looked like a
+narrow page" to whoever built it, and the result was a sidebar where every other page had a
+visibly different side gap. A narrower root container is a visible, unintentional gap next to
+every other page in the nav, even if the content inside doesn't yet stretch that wide — and the
+only ones who'll check "does my page have the one approved exception" are future readers of this
+file, which defeats having a rule at all.
 
-The only standing exception is a standalone flow with no sidebar chrome at all, like
-`app/admin/login` — everything that renders inside `<AppShell>` uses `max-w-[1400px]`, full stop.
-If a page looks sparse at that width, that's a content/layout problem to solve inside the
-container (center a card, add columns, add an empty state), not a reason to shrink the container
-itself.
+If a page looks sparse at 1400px, that's a content/layout problem to solve **inside** the
+container — center a card, add columns, add an empty state, add a sidebar aside — never a reason
+to shrink the container itself. The one real exception is a standalone flow with no sidebar chrome
+at all, like `app/admin/login`, which isn't inside `<AppShell>` to begin with.
 
 ## Checklist for a new page
 
-1. Root wrapper is `mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8` unless it's genuinely a narrow
-   single-form page (see above).
+1. Root wrapper is exactly `mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8`. No narrower value, ever,
+   for anything rendered inside `<AppShell>`.
 2. Build the UI first with mock/static data per `AGENTS.md` "Build order" before touching any
    backend/DB.
 3. Reuse `PageHeader` / `EmptyState` / `PlaceholderPage` from `orycms/components/dashboard` and

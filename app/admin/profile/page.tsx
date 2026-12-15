@@ -1,21 +1,25 @@
 "use client";
 
 // Real: name/phone/job title/bio persist to restaurant_cafe_management_os.users (PATCH
-// /api/profile) and the photo uploads to Cloudinary (POST/DELETE /api/profile/avatar) — see
-// scripts/migrations/010_user_profile_fields.sql and orycms/lib/cloudinary.ts. "Role and access"
-// stays read-only/mock since this app has no separate staff/role system yet (useOryCMSSession
-// always resolves roleName to "Owner").
+// /api/profile) and the photo uploads to ImageKit (POST/DELETE /api/profile/avatar) — see
+// scripts/migrations/010_user_profile_fields.sql and orycms/lib/imagekit.ts. "Role" stays
+// read-only/mock since this app has no separate staff/role system yet (useOryCMSSession always
+// resolves roleName to "Owner", and that's deliberately not editable here). Restaurant ID / User
+// ID are real, server-generated identifiers (scripts/migrations/013_identity_ids.sql,
+// orycms/lib/identity-ids.ts) — also never editable, just displayed.
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Briefcase, Camera, FileText, Globe, Loader2, Mail, Phone, Settings as SettingsIcon, ShieldCheck, Trash2, User } from "lucide-react";
+import { Briefcase, Camera, FileText, Globe, Loader2, Mail, Phone, Settings as SettingsIcon, ShieldCheck, Sparkles, Trash2, User } from "lucide-react";
 import { AppShell } from "@/components/dashboard/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AvatarCropDialog } from "@/components/profile/AvatarCropDialog";
+import { PhoneInput } from "@/components/ui/phone-input";
 import { cn, oryCMSAvatarUrl } from "@/lib/utils";
 import { useOryCMSSession } from "@/hooks";
 
@@ -48,12 +52,15 @@ function SectionHeader({
 interface ProfileFields {
   name: string;
   phone: string;
-  jobTitle: string;
   bio: string;
   country: string;
 }
 
-const EMPTY: ProfileFields = { name: "", phone: "", jobTitle: "", bio: "", country: "India" };
+const EMPTY: ProfileFields = { name: "", phone: "", bio: "", country: "India" };
+// Mirrors BIO_MAX_CHARS in orycms/lib/ai-summarize.ts (the server-side source of truth, enforced
+// again in PATCH /api/profile) — duplicated here only so the textarea's maxLength/counter don't
+// need a round trip to know the limit.
+const BIO_MAX_CHARS = 1000;
 
 // Shortlist for this product's current markets — India first/default, rest alphabetical.
 const COUNTRIES = [
@@ -75,6 +82,21 @@ export default function ProfilePage() {
   const [saved, setSaved] = useState<ProfileFields>(EMPTY);
   const [synced, setSynced] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Restaurant ID lives on business_profile, not on the session user — fetched separately. See
+  // orycms/lib/business-profile.ts#ensureBusinessProfileRow: it exists from the very first load,
+  // before the restaurant has saved any business details.
+  const [restaurantId, setRestaurantId] = useState<string | null>(null);
+  const [summarizing, setSummarizing] = useState(false);
+
+  useEffect(() => {
+    if (!loaded || !user) return;
+    fetch("/api/business-profile", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((body: { success?: boolean; data?: { profile?: { restaurantId?: string } } }) => {
+        if (body?.success) setRestaurantId(body.data?.profile?.restaurantId ?? null);
+      })
+      .catch(() => {});
+  }, [loaded, user]);
 
   // Session loads async — pull the real row in once, the first time it's available. Guarded by
   // `synced` (not `dirty`) so we don't keep re-syncing after every save response.
@@ -83,14 +105,13 @@ export default function ProfilePage() {
     const fromServer: ProfileFields = {
       name: user.name ?? "",
       phone: user.phone ?? "",
-      jobTitle: user.jobTitle ?? roleName ?? "",
       bio: user.bio ?? "",
       country: user.country || "India",
     };
     setFields(fromServer);
     setSaved(fromServer);
     setSynced(true);
-  }, [loaded, user, roleName, synced]);
+  }, [loaded, user, synced]);
 
   const dirty = JSON.stringify(fields) !== JSON.stringify(saved);
 
@@ -99,6 +120,28 @@ export default function ProfilePage() {
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setFields((f) => ({ ...f, [key]: e.target.value })),
   });
+
+  const handleSummarizeBio = async () => {
+    if (!fields.bio.trim() || summarizing) return;
+    setSummarizing(true);
+    try {
+      const res = await fetch("/api/profile/summarize-bio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: fields.bio }),
+      });
+      const body = (await res.json().catch(() => null)) as { success?: boolean; error?: { message: string }; data?: { summary: string } } | null;
+      if (!res.ok || !body?.success) {
+        throw new Error(body?.error?.message ?? "Couldn't summarize that right now.");
+      }
+      setFields((f) => ({ ...f, bio: body.data!.summary }));
+      toast.success("About summarized");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't summarize that right now.");
+    } finally {
+      setSummarizing(false);
+    }
+  };
 
   const handleSave = async () => {
     if (!fields.name.trim()) {
@@ -137,10 +180,13 @@ export default function ProfilePage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  // The picked file waits here while the crop dialog is open — upload only happens after the
+  // user confirms the crop, from the cropped canvas blob, never the raw picked file.
+  const [cropFile, setCropFile] = useState<File | null>(null);
 
   const handlePickPhoto = () => fileInputRef.current?.click();
 
-  const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = ""; // allow re-selecting the same file later
     if (!file) return;
@@ -149,11 +195,19 @@ export default function ProfilePage() {
       toast.error("Image must be 5MB or smaller.");
       return;
     }
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please choose an image file.");
+      return;
+    }
+    setCropFile(file);
+  };
 
+  const uploadCroppedPhoto = async (blob: Blob) => {
+    setCropFile(null);
     setUploadingPhoto(true);
     try {
       const form = new FormData();
-      form.append("file", file);
+      form.append("file", blob, "avatar.jpg");
       const res = await fetch("/api/profile/avatar", { method: "POST", body: form });
       const body = (await res.json().catch(() => null)) as { success?: boolean; error?: { message: string } } | null;
       if (!res.ok || !body?.success) {
@@ -188,10 +242,18 @@ export default function ProfilePage() {
   return (
     <AppShell section="Profile">
       <div className="mx-auto max-w-[1400px] space-y-6 p-6 lg:p-8">
-        <div>
-          <div className="text-[12px] text-muted-foreground">Account</div>
-          <h1 className="mt-1 text-[26px] font-semibold tracking-tight">Profile</h1>
-          <p className="mt-1 text-[13.5px] text-muted-foreground">Set up how you appear across this admin.</p>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="text-[12px] text-muted-foreground">Account</div>
+            <h1 className="mt-1 text-[26px] font-semibold tracking-tight">Profile</h1>
+            <p className="mt-1 text-[13.5px] text-muted-foreground">Set up how you appear across this admin.</p>
+          </div>
+          <Link
+            href="/admin/profile-new"
+            className="mt-1 shrink-0 text-[12px] font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          >
+            View backend account →
+          </Link>
         </div>
 
         <div className="grid gap-5 xl:grid-cols-[1.8fr_1fr]">
@@ -217,13 +279,17 @@ export default function ProfilePage() {
                   <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-muted-foreground">
                     <Phone className="h-3 w-3" /> Phone
                   </span>
-                  <Input {...field("phone")} placeholder="+91 90000 00000" />
+                  <PhoneInput value={fields.phone} onChange={(phone) => setFields((f) => ({ ...f, phone }))} />
                 </label>
                 <label className="space-y-1.5">
                   <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-muted-foreground">
                     <Briefcase className="h-3 w-3" /> Job title
                   </span>
-                  <Input {...field("jobTitle")} placeholder="e.g. Owner, Manager" />
+                  {/* Set by the admin/team, not the account holder — same "not editable" reasoning
+                      as the Role field below, so this is a plain read-only display, not an Input. */}
+                  <div className="flex h-9 items-center rounded-md border border-border bg-surface-muted px-2.5 text-[12px] text-muted-foreground">
+                    {user?.jobTitle ?? roleName ?? "—"}
+                  </div>
                 </label>
                 <label className="space-y-1.5">
                   <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-muted-foreground">
@@ -243,8 +309,21 @@ export default function ProfilePage() {
                   </Select>
                 </label>
                 <label className="space-y-1.5 md:col-span-2">
-                  <span className="text-[11.5px] font-medium text-muted-foreground">About</span>
-                  <Textarea rows={3} {...field("bio")} placeholder="A short note about yourself (optional)." />
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11.5px] font-medium text-muted-foreground">About</span>
+                    <span className={cn("text-[11px] tabular-nums", fields.bio.length > BIO_MAX_CHARS ? "text-destructive" : "text-muted-foreground")}>
+                      {fields.bio.length} / {BIO_MAX_CHARS}
+                    </span>
+                  </div>
+                  <Textarea rows={3} maxLength={BIO_MAX_CHARS} {...field("bio")} placeholder="A few words about yourself — AI can turn it into a full bio." />
+                  {/* Available as soon as there's any context to work with — a few words are enough
+                      for the model to expand into a bio, not just long text to condense. */}
+                  {fields.bio.trim().length > 0 && (
+                    <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-[11.5px]" onClick={handleSummarizeBio} disabled={summarizing}>
+                      <Sparkles className="mr-1.5 h-3 w-3" />
+                      {summarizing ? "Summarizing…" : "Summarize with AI"}
+                    </Button>
+                  )}
                 </label>
               </div>
 
@@ -316,15 +395,25 @@ export default function ProfilePage() {
                   <span className="text-muted-foreground">Role</span>
                   <span className="font-medium">{roleName ?? "—"}</span>
                 </div>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between border-b border-border pb-3">
                   <span className="text-muted-foreground">Access</span>
                   <span className="font-medium">Full access</span>
+                </div>
+                <div className="flex items-center justify-between border-b border-border pb-3">
+                  <span className="text-muted-foreground">Restaurant ID</span>
+                  <span className="font-mono font-medium tracking-wide">{restaurantId ?? "—"}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">User ID</span>
+                  <span className="font-mono font-medium tracking-wide">{user?.userId ?? "—"}</span>
                 </div>
               </div>
             </Card>
           </div>
         </div>
       </div>
+
+      <AvatarCropDialog open={!!cropFile} file={cropFile} onCancel={() => setCropFile(null)} onCropped={uploadCroppedPhoto} />
     </AppShell>
   );
 }
